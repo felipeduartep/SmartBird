@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "Comunicacao.h"
 #include "Tempo.h"
@@ -63,7 +64,11 @@ const char* estadoRecipienteAguaTexto(EstadoRecipienteAgua e) {
 // ENVIO DE MENSAGENS
 // =====================================================
 
-bool enviarDocumento(const JsonDocument& doc) {
+char* bufferTelemetria = nullptr;
+size_t tamanhoTelemetria = 0;
+size_t posicaoTelemetria = 0;
+
+bool enviarDocumento(const JsonDocument& doc, bool periodico = false) {
     if (doc.overflowed()) {
         return false;
     }
@@ -71,6 +76,23 @@ bool enviarDocumento(const JsonDocument& doc) {
     const size_t tamanho = measureJson(doc);
     if (tamanho == 0 || tamanho > MAX_BYTES_MENSAGEM) {
         return false;
+    }
+
+    if (periodico) {
+        if (bufferTelemetria) return false;
+
+        // Reserva apenas os bytes desta amostra, liberados ao concluir o envio.
+        char* buffer = static_cast<char*>(malloc(tamanho + 1));
+        if (!buffer) return false;
+        if (serializeJson(doc, buffer, tamanho + 1) != tamanho) {
+            free(buffer);
+            return false;
+        }
+        buffer[tamanho] = '\n';
+        bufferTelemetria = buffer;
+        posicaoTelemetria = 0;
+        tamanhoTelemetria = tamanho + 1;
+        return true;
     }
 
 #if !SMARTBIRD_COMUNICACAO_USB
@@ -263,10 +285,10 @@ void responderTelemetria(const char* id, const DadosSistema& dados) {
     JsonDocument resposta;
 
     resposta["v"] = "1.0";
-    resposta["type"] = "response";
-    resposta["id"] = id;
+    resposta["type"] = id ? "response" : "telemetry";
+    if (id) resposta["id"] = id;
     resposta["source"] = "arduino";
-    resposta["status"] = "success";
+    if (id) resposta["status"] = "success";
 
     JsonObject data = resposta["data"].to<JsonObject>();
 
@@ -325,7 +347,7 @@ void responderTelemetria(const char* id, const DadosSistema& dados) {
     manutencao["alert_active"] =
         dados.manutencao.alertaAtivo;
 
-    enviarDocumento(resposta);
+    enviarDocumento(resposta, id == nullptr);
 }
 
 // =====================================================
@@ -607,6 +629,26 @@ bool parseDateTimeLocal(const char* texto, DateTime& dataHora) {
 
 } // namespace
 
+bool atualizarEnvioTelemetria() {
+    if (!bufferTelemetria) return false;
+
+    Stream& porta = portaComunicacao();
+    const int espaco = porta.availableForWrite();
+    if (espaco <= 0) return true;
+
+    const size_t restante = tamanhoTelemetria - posicaoTelemetria;
+    const size_t capacidade = static_cast<size_t>(espaco);
+    const size_t trecho = restante < capacidade ? restante : capacidade;
+    posicaoTelemetria += porta.write(
+        reinterpret_cast<const uint8_t*>(bufferTelemetria) + posicaoTelemetria, trecho
+    );
+    if (posicaoTelemetria == tamanhoTelemetria) {
+        free(bufferTelemetria);
+        bufferTelemetria = nullptr;
+    }
+    return bufferTelemetria != nullptr;
+}
+
 // =====================================================
 // PROCESSAMENTO PRINCIPAL DO PROTOCOLO
 // =====================================================
@@ -660,6 +702,14 @@ void processarMensagem(
         dados.wifiConectado = requisicao["wifi"].as<bool>();
         dados.mqttConectado = dados.wifiConectado &&
                               requisicao["mqtt"].as<bool>();
+        return;
+    }
+
+    if (strcmp(tipo, "telemetry_request") == 0) {
+        if (strcmp(origem, "esp8266") == 0 && requisicao["id"].isNull()) {
+            requisicao.clear();
+            responderTelemetria(nullptr, dados);
+        }
         return;
     }
 

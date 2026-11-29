@@ -17,6 +17,7 @@ static bool falhaInicializacao = false;
 static unsigned long ultimaVerificacaoRTC = 0;
 static int8_t horarioAlimentacaoEmExecucao = -1;
 static int8_t horarioHidratacaoEmExecucao = -1;
+static const char* mensagemPendente = nullptr;
 
 namespace {
 void atualizarEstadoGeral() {
@@ -175,12 +176,18 @@ void inicializarControle() {
 void atualizarControle() {
     if (!controleInicializado) return;
 
-    if (const char* mensagem = receberMensagem()) {
+    const bool telemetriaEmEnvio = atualizarEnvioTelemetria();
+    if (!mensagemPendente) mensagemPendente = receberMensagem();
+
+    // A camada de comunicacao preserva a linha ate a proxima leitura.
+    // Espera o fim do JSON em envio antes de iniciar outra resposta.
+    if (mensagemPendente && !telemetriaEmEnvio) {
 #if !SMARTBIRD_COMUNICACAO_USB
         Serial.println(F("[UART] Mensagem recebida:"));
-        Serial.println(mensagem);
+        Serial.println(mensagemPendente);
 #endif
-        processarMensagem(mensagem, dados);
+        processarMensagem(mensagemPendente, dados);
+        mensagemPendente = nullptr;
 #if !SMARTBIRD_COMUNICACAO_USB
         Serial.println(F("[PROTOCOLO] Processamento finalizado."));
 #endif
