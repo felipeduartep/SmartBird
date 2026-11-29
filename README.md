@@ -4,7 +4,7 @@
 
 SmartBird é um projeto acadêmico de automação e monitoramento para aves domésticas, desenvolvido com foco em sistemas embarcados, Internet das Coisas (IoT) e desenvolvimento web.
 
-O sistema combina um **Arduino Mega 2560** responsável pelo controle local e um **ESP32** responsável pela conectividade, permitindo alimentação automática, monitoramento dos reservatórios, controle de hidratação e acompanhamento remoto por meio de um painel web.
+O sistema combina um **Arduino Mega 2560** responsável pelo controle local e um **ESP8266** responsável pela conectividade, permitindo alimentação automática, monitoramento dos reservatórios, controle de hidratação e acompanhamento remoto por meio de um painel web.
 
 ## Principais Funcionalidades
 
@@ -22,10 +22,10 @@ O sistema combina um **Arduino Mega 2560** responsável pelo controle local e um
 Painel Web
     │
     ▼
-HiveMQ Cloud
+EMQX Cloud
     │
     ▼
-ESP32
+ESP8266
     │ UART
     ▼
 Arduino Mega 2560
@@ -36,9 +36,9 @@ Sensores e Atuadores
 ## Tecnologias
 
 - Arduino Mega 2560
-- ESP32
+- ESP8266
 - MQTT
-- HiveMQ Cloud
+- EMQX Cloud
 - JSON
 - HTML, CSS e JavaScript
 - RTC DS3231
