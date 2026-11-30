@@ -5,6 +5,7 @@
 // Versao simplificada com fila de JSONs
 // =============================================================
 
+#include <ArduinoJson.h>
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
@@ -76,6 +77,7 @@ struct Mensagem {
   char json[MAX_JSON + 1];
   uint16_t tamanho;
   bool exibida;
+  bool telemetriaPeriodica;
 };
 
 Mensagem fila[TAMANHO_FILA];
@@ -96,6 +98,24 @@ const unsigned long INTERVALO_WIFI = 10000;
 const unsigned long SILENCIO_UART = 150;
 const unsigned long ESPERA_INICIO_RESPOSTA_UART = 500;
 const unsigned long TIMEOUT_UART = 3000;
+const unsigned long INTERVALO_TELEMETRIA = 60000;
+const unsigned long TIMEOUT_TELEMETRIA = 3000;
+const unsigned long ESPERA_FALHA_ENVIO_TELEMETRIA = 5000;
+
+// Mesmas fases e limites de espera da aplicacao Web.
+const unsigned long TIMEOUT_ACK_COMANDO = 5000;
+const unsigned long TIMEOUT_RESPOSTA_COMANDO = 15000;
+
+enum class TransacaoUART : uint8_t {
+  LIVRE, AGUARDANDO_ACK, AGUARDANDO_RESPOSTA, AGUARDANDO_TELEMETRIA
+};
+
+TransacaoUART transacaoUART = TransacaoUART::LIVRE;
+String idComandoUART;
+unsigned long inicioEsperaUART = 0;
+unsigned long ultimaSolicitacaoTelemetria = 0;
+unsigned long ultimaFalhaEnvioTelemetria = 0;
+bool houveFalhaEnvioTelemetria = false;
 
 unsigned long silencioNecessarioUART = SILENCIO_UART;
 unsigned long ultimaTentativaMQTT = 0;
@@ -177,11 +197,71 @@ bool jsonIntegro(const char* json, size_t tamanho) {
          profundidade == 0;
 }
 
+// Inspeciona somente o envelope para coordenar a UART. A fila recebe o JSON original.
+bool lerCabecalho(JsonDocument& cabecalho, const char* json, size_t tamanho) {
+  JsonDocument filtro;
+  filtro["v"] = true;
+  filtro["type"] = true;
+  filtro["source"] = true;
+  filtro["id"] = true;
+  filtro["status"] = true;
+  return !deserializeJson(cabecalho, json, tamanho, DeserializationOption::Filter(filtro));
+}
+
+bool registrarRespostaUART(const char* json, size_t tamanho) {
+  JsonDocument cabecalho;
+  if (!lerCabecalho(cabecalho, json, tamanho) ||
+      strcmp(cabecalho["v"] | "", "1.0") != 0 ||
+      strcmp(cabecalho["source"] | "", "arduino") != 0) {
+    return false;
+  }
+
+  const char* tipo = cabecalho["type"] | "";
+  if (strcmp(tipo, "telemetry") == 0 && cabecalho["id"].isNull()) {
+    if (transacaoUART == TransacaoUART::AGUARDANDO_TELEMETRIA) {
+      transacaoUART = TransacaoUART::LIVRE;
+    }
+    return true;
+  }
+
+  if ((transacaoUART == TransacaoUART::AGUARDANDO_ACK ||
+       transacaoUART == TransacaoUART::AGUARDANDO_RESPOSTA) &&
+      idComandoUART == (cabecalho["id"] | "")) {
+    const char* status = cabecalho["status"] | "";
+    const bool aguardandoAck = transacaoUART == TransacaoUART::AGUARDANDO_ACK;
+    const bool ack = strcmp(tipo, "ack") == 0;
+    const bool respostaFinal = strcmp(tipo, "response") == 0 &&
+        (strcmp(status, "success") == 0 || strcmp(status, "failure") == 0);
+
+    if (ack && aguardandoAck && strcmp(status, "accepted") == 0) {
+      inicioEsperaUART = millis();
+      transacaoUART = TransacaoUART::AGUARDANDO_RESPOSTA;
+    } else if (respostaFinal || strcmp(tipo, "error") == 0 ||
+               (ack && aguardandoAck && strcmp(status, "rejected") == 0)) {
+      transacaoUART = TransacaoUART::LIVRE;
+    }
+  }
+  return false;
+}
+
+void atualizarTimeoutTransacaoUART() {
+  if (transacaoUART == TransacaoUART::LIVRE) return;
+
+  unsigned long limite = TIMEOUT_TELEMETRIA;
+  if (transacaoUART == TransacaoUART::AGUARDANDO_ACK) limite = TIMEOUT_ACK_COMANDO;
+  if (transacaoUART == TransacaoUART::AGUARDANDO_RESPOSTA) limite = TIMEOUT_RESPOSTA_COMANDO;
+
+  if (millis() - inicioEsperaUART >= limite) {
+    transacaoUART = TransacaoUART::LIVRE;
+    avisoUART = "[UART] Timeout de resposta do Mega.";
+  }
+}
+
 // =============================================================
 // 7. ADICIONAR JSON COMPLETO NA FILA
 // =============================================================
 
-void adicionarNaFila(const char* json, size_t tamanho) {
+void adicionarNaFila(const char* json, size_t tamanho, bool telemetriaPeriodica) {
 
   if (quantidadeFila >= TAMANHO_FILA) {
     avisoUART = "[UART] Fila cheia! JSON descartado.";
@@ -195,6 +275,7 @@ void adicionarNaFila(const char* json, size_t tamanho) {
 
   msg.tamanho = tamanho;
   msg.exibida = false;
+  msg.telemetriaPeriodica = telemetriaPeriodica;
 
   fimFila = (fimFila + 1) % TAMANHO_FILA;
   quantidadeFila++;
@@ -236,10 +317,8 @@ void lerDadosDoMega() {
 
         if (jsonIntegro(bufferUART, posicaoUART)) {
 
-          adicionarNaFila(
-            bufferUART,
-            posicaoUART
-          );
+          const bool telemetriaPeriodica = registrarRespostaUART(bufferUART, posicaoUART);
+          adicionarNaFila(bufferUART, posicaoUART, telemetriaPeriodica);
 
         } else {
 
@@ -335,31 +414,37 @@ void mostrarJSONRecebido() {
 // =============================================================
 
 // Publica uma mensagem por chamada.
-// O JSON so e removido depois de publish() retornar true.
+// Respostas a comandos permanecem na fila ate a publicacao.
 
 void publicarFila() {
 
   if (quantidadeFila == 0) return;
-  if (!client.connected()) return;
   if (!uartLivre()) return;
+
+  Mensagem &msg = fila[inicioFila];
+  const bool conectado = client.connected() &&
+      (!msg.telemetriaPeriodica || WiFi.status() == WL_CONNECTED);
+  if (!conectado && !msg.telemetriaPeriodica) return;
 
   if (ultimaFalhaPublicacao != 0 &&
       millis() - ultimaFalhaPublicacao < 1000) {
     return;
   }
 
-  Mensagem &msg = fila[inicioFila];
-
-  bool enviado = client.publish(
+  bool enviado = conectado && client.publish(
     topico_status,
     (const uint8_t*)msg.json,
     msg.tamanho,
     false
   );
 
-  if (enviado) {
+  if (enviado || msg.telemetriaPeriodica) {
 
-    Serial.println("[MQTT] JSON enviado ao EMQX!");
+    if (enviado) {
+      Serial.println("[MQTT] JSON enviado ao EMQX!");
+    } else {
+      avisoUART = "[MQTT] Telemetria descartada apos falha de publicacao.";
+    }
 
     inicioFila = (inicioFila + 1) % TAMANHO_FILA;
     quantidadeFila--;
@@ -406,7 +491,19 @@ void callback(char* topic, byte* payload,
 }
 
 void enviarComandoPendente() {
-  if (tamanhoComandoPendente == 0 || !uartLivre()) return;
+  if (tamanhoComandoPendente == 0 ||
+      transacaoUART != TransacaoUART::LIVRE || !uartLivre()) return;
+
+  JsonDocument cabecalho;
+  const bool cabecalhoValido =
+      lerCabecalho(cabecalho, (const char*)bufferComando, tamanhoComandoPendente);
+  if (cabecalhoValido &&
+      strcmp(cabecalho["type"] | "", "telemetry_request") == 0) {
+    tamanhoComandoPendente = 0;
+    Serial.println("[MQTT] Solicitacao de telemetria reservada a ponte.");
+    return;
+  }
+  idComandoUART = cabecalhoValido ? (cabecalho["id"] | "") : "";
 
   Serial.println();
   Serial.println("[MQTT -> MEGA] JSON recebido:");
@@ -425,6 +522,8 @@ void enviarComandoPendente() {
   silencioNecessarioUART = ESPERA_INICIO_RESPOSTA_UART;
 
   if (enviado) {
+    transacaoUART = TransacaoUART::AGUARDANDO_ACK;
+    inicioEsperaUART = ultimaAtividadeUART;
     Serial.println("[UART] Envio concluido!");
 
   } else {
@@ -433,13 +532,42 @@ void enviarComandoPendente() {
   }
 }
 
+void solicitarTelemetriaPeriodica() {
+  const unsigned long agora = millis();
+  if (agora - ultimaSolicitacaoTelemetria < INTERVALO_TELEMETRIA ||
+      (houveFalhaEnvioTelemetria &&
+       agora - ultimaFalhaEnvioTelemetria < ESPERA_FALHA_ENVIO_TELEMETRIA) ||
+      tamanhoComandoPendente != 0 || quantidadeFila != 0 ||
+      transacaoUART != TransacaoUART::LIVRE || !uartLivre() ||
+      WiFi.status() != WL_CONNECTED || !client.connected()) {
+    return;
+  }
+
+  const char mensagem[] =
+      "{\"v\":\"1.0\",\"type\":\"telemetry_request\",\"source\":\"esp8266\"}\n";
+  const size_t tamanho = sizeof(mensagem) - 1;
+  const size_t enviados = portaMega.write((const uint8_t*)mensagem, tamanho);
+  ultimaAtividadeUART = millis();
+  silencioNecessarioUART = ESPERA_INICIO_RESPOSTA_UART;
+  houveFalhaEnvioTelemetria = enviados != tamanho;
+  if (houveFalhaEnvioTelemetria) {
+    ultimaFalhaEnvioTelemetria = ultimaAtividadeUART;
+    avisoUART = "[UART] Falha ao solicitar telemetria.";
+    return;
+  }
+
+  ultimaSolicitacaoTelemetria = ultimaAtividadeUART;
+  inicioEsperaUART = ultimaAtividadeUART;
+  transacaoUART = TransacaoUART::AGUARDANDO_TELEMETRIA;
+}
+
 // =============================================================
 // 13. ENVIAR ESTADO WI-FI/MQTT AO ARDUINO MEGA
 // =============================================================
 
 void enviarEstadoConectividade() {
 
-  if (!uartLivre()) return;
+  if (transacaoUART != TransacaoUART::LIVRE || !uartLivre()) return;
 
   bool wifiConectado = (WiFi.status() == WL_CONNECTED);
   bool mqttConectado = wifiConectado && client.connected();
@@ -570,6 +698,7 @@ void mostrarAvisos() {
 
 void setup() {
 
+  ultimaSolicitacaoTelemetria = millis();
   Serial.begin(115200);
   Serial.println();
 
@@ -616,7 +745,9 @@ void setup() {
 
 void loop() {
   lerDadosDoMega();
-  if (!uartLivre()) {
+  atualizarTimeoutTransacaoUART();
+  // Mantem a SoftwareSerial em recepcao durante toda a resposta periodica.
+  if (transacaoUART == TransacaoUART::AGUARDANDO_TELEMETRIA || !uartLivre()) {
     yield();
     return;
   }
@@ -637,6 +768,7 @@ void loop() {
   // client.loop() pode enviar um PUBACK por TLS depois do callback.
   // Inicia a troca UART so depois da rede e le a resposta no proximo loop.
   enviarComandoPendente();
+  solicitarTelemetriaPeriodica();
   yield();
 }
 

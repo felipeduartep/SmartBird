@@ -9,4 +9,8 @@
 // A mensagem deve ter sido recebida previamente pela camada Comunicacao.
 void processarMensagem(const char* mensagem, DadosSistema& dados);
 
+// Avança o envio periódico sem esperar espaço na UART.
+// Retorna true enquanto ainda há bytes da linha para enfileirar.
+bool atualizarEnvioTelemetria();
+
 #endif
