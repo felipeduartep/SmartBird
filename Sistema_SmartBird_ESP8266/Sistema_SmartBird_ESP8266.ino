@@ -16,20 +16,20 @@
 // 1. CONFIGURACOES WI-FI
 // =============================================================
 
-const char* ssid = "Caio_2.4G";
-const char* password = "984321505";
+const char* ssid = "NOME-DO-WIFI";
+const char* password = "SENHA-DO-WIFI";
 
 // =============================================================
 // 2. CONFIGURACOES MQTT - EMQX
 // =============================================================
 
 const char* mqtt_server =
-    "x1901c96.ala.eu-central-1.emqxsl.com";
+    "URL-DO-BROKER";
 
 const int mqtt_port = 8883;
 
-const char* mqtt_user = "SmartBird";
-const char* mqtt_pass = "trincaferro123";
+const char* mqtt_user = "USUARIO-DO-MQTT";
+const char* mqtt_pass = "SENHA-DO-MQTT";
 
 const char* topico_comandos =
     "smartbird/gaiola01/comandos";
