@@ -25,7 +25,7 @@ jobs:
           python -m pip install 'graphifyy==0.9.126'
           python -c 'from importlib.metadata import version; v = version("graphifyy"); print(v); assert v == "0.9.126", v'
 
-      - name: Run validation without network access
+      - name: Validate graph and Arduino firmware without network access
         run: |
           RESULTS="$RUNNER_TEMP/graphify-validation"
           mkdir -p "$RESULTS"

@@ -15,6 +15,16 @@ from pathlib import Path
 EXPORTS = ("graph.json", "graph.html", "GRAPH_REPORT.md")
 KINDS = ("nodes", "links", "hyperedges")
 FIXTURE = "graphify_validation_fixture.py"
+MEGA = "Sistema_SmartBird_Arduino/Sistema_SmartBird_Arduino.ino"
+ESP8266 = "Sistema_SmartBird_ESP8266/Sistema_SmartBird_ESP8266.ino"
+SKETCHES = (MEGA, ESP8266)
+ARDUINO_PROBE = "graphifyValidationArduinoProbe"
+# These sketches declare free functions at column one. Match their current
+# signature style, including multiline parameters, to inventory the source.
+SKETCH_FUNCTION = re.compile(
+    r"^[A-Za-z_][\w:<>&*]*(?:[ \t]+[\w:<>&*]+)*[ \t]+"
+    r"(?P<name>[A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{", re.MULTILINE
+)
 SECTIONS = {"nodes": "Nós", "links": "Relações", "hyperedges": "Hiperarestas"}
 
 
@@ -174,7 +184,7 @@ def compare(before_path, after_path, changed_sources, output, summary, failures)
         failures.append(f"{len(current - baseline)} novas inconsistências no grafo.")
     if missing_coverage:
         failures.append("Fontes intactas perderam todos os nós estruturais: " + ", ".join(missing_coverage))
-    return after
+    return after, after_graph["directed"]
 
 
 def copy_exports(source, destination):
@@ -189,6 +199,102 @@ def local_state(root):
     cache_files = sum(path.is_file() for path in (out / "cache").rglob("*"))
     manifests = sorted(path.name for path in out.iterdir() if "manifest" in path.name)
     return f"{cache_files} arquivos de cache, manifestos: {', '.join(manifests) or 'ausentes'}"
+
+
+def add_arduino_probes(root, baseline):
+    _, graph = read_graph(baseline)
+    require(not any(node["label"] == f"{ARDUINO_PROBE}()" for node in graph["nodes"].values()),
+            "A função de controle Arduino já aparece no grafo anterior.")
+    for sketch in SKETCHES:
+        path = root / sketch
+        require(ARDUINO_PROBE not in path.read_text(encoding="utf-8-sig"),
+                f"A função de controle já existe em {sketch}.")
+        with path.open("ab") as stream:
+            stream.write(f"\nvoid {ARDUINO_PROBE}() {{}}\n".encode("ascii"))
+
+
+def validate_arduino(graph, root, output, controlled, directed, summary, failures):
+    report = {}
+    symbols = {}
+    for sketch in SKETCHES:
+        source = (root / sketch).read_text(encoding="utf-8-sig")
+        definitions = {match["name"]: source.count("\n", 0, match.start()) + 1
+                       for match in SKETCH_FUNCTION.finditer(source)}
+        expected = definitions.keys()
+        require({"setup", "loop"} <= expected, f"Inventário de funções incompleto em {sketch}.")
+        ast_nodes = [node for node in graph["nodes"].values()
+                     if node.get("_origin") == "ast" and node.get("source_file") == sketch]
+        functions = {}
+        for node in ast_nodes:
+            if node["label"].endswith("()"):
+                functions.setdefault(node["label"][:-2], []).append(node["id"])
+        symbols[sketch] = functions
+        missing = sorted(expected - functions.keys())
+        duplicates = sorted(name for name in expected if len(functions.get(name, [])) > 1)
+        alias = str(Path(sketch).with_suffix(".cpp").as_posix())
+        alias_nodes = sorted(node["id"] for node in graph["nodes"].values()
+                             if node.get("source_file") == alias)
+        alias_links = [edge for edge in graph["links"].values() if edge.get("source_file") == alias]
+        mislocated = sorted(
+            name for name in ("setup", "loop", ARDUINO_PROBE) if name in expected and name in functions
+            and any(graph["nodes"][node_id].get("source_location") != f"L{definitions[name]}"
+                    for node_id in functions[name])
+        )
+        probe_ids = functions.get(ARDUINO_PROBE, [])
+        report[sketch] = {
+            "ast_nodes_with_original_path": len(ast_nodes),
+            "expected_functions": sorted(expected),
+            "detected_functions": functions,
+            "missing_functions": missing,
+            "duplicate_functions": duplicates,
+            "mislocated_entry_points_or_probes": mislocated,
+            "cpp_alias_nodes": alias_nodes,
+            "cpp_alias_links": alias_links,
+            "new_probe_nodes": probe_ids if controlled else [],
+        }
+        summary.append(f"- `{sketch}`: {len(expected) - len(missing)}/{len(expected)} funções esperadas "
+                       f"com o caminho original. Ausentes: {', '.join(missing) or 'nenhuma'}.")
+        if missing or duplicates or mislocated or alias_nodes or alias_links:
+            failures.append(f"Inventário ou proveniência inválida em {sketch}. Consulte firmware.json.")
+        if controlled:
+            summary.append(f"- `{sketch}`: {len(probe_ids)} nó estrutural da função de controle nova.")
+            if len(probe_ids) != 1:
+                failures.append(f"Sem evidência de reprocessamento incremental de {sketch}.")
+
+    for sketch, callee, callee_path in (
+        (ESP8266, "lerDadosDoMega", ESP8266),
+        (MEGA, "atualizarControle", "Sistema_SmartBird_Arduino/Controle_SB.cpp"),
+    ):
+        callers = set(symbols[sketch].get("loop", []))
+        targets = {node["id"] for node in graph["nodes"].values()
+                   if node.get("_origin") == "ast" and node.get("source_file") == callee_path
+                   and node["label"] == f"{callee}()"}
+        matches = [
+            edge for edge in graph["links"].values()
+            if edge["relation"] == "calls" and edge.get("_origin") == "ast"
+            and edge.get("source_file") == sketch
+            and ((edge["source"] in callers and edge["target"] in targets)
+                 or (not directed and edge["target"] in callers and edge["source"] in targets))
+        ]
+        # Only report the known cross-file resolution limitation if the real
+        # definition and the literal call inside loop() are both confirmed.
+        mega_call = sketch == MEGA and re.search(
+            r"^void\s+loop\s*\(\s*\)\s*\{[^{}]*\batualizarControle\s*\(",
+            (root / MEGA).read_text(encoding="utf-8-sig"), re.MULTILINE,
+        )
+        status = "detected"
+        if not matches:
+            if mega_call and len(callers) == 1 and len(targets) == 1:
+                status = "cross_file_resolution_limit"
+                summary.append("- Limitação no Mega: a chamada existe em `loop()` e o destino em "
+                               "`Controle_SB.cpp`, mas o Graphify não gerou a relação entre arquivos.")
+            else:
+                status = "missing"
+                failures.append(f"Relação estrutural ausente em {sketch}: loop() → {callee}().")
+        else:
+            summary.append(f"- Relação estrutural confirmada: `{sketch}`, loop() → {callee}().")
+        report[sketch]["call"] = {"status": status, "target_file": callee_path, "edges": matches}
+    (output / "firmware.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def run_graphify(args, cwd, env, log, timeout):
@@ -251,6 +357,9 @@ def validate(repository, results, temp, summary, failures):
                     str(repository), str(clean)], check=True)
     head = git(repository, "rev-parse", "HEAD").decode().strip()
     git(clean, "checkout", "--quiet", "--detach", head)
+    mapping = (clean / ".graphifyrc").read_text(encoding="utf-8-sig")
+    require(re.search(r"^\s*language\.ino\s*=\s*\.cpp\s*$", mapping, re.MULTILINE),
+            "O checkout de teste não contém language.ino=.cpp no .graphifyrc.")
     graph_commit = git(clean, "rev-parse", "--verify", f"{base_graph['built_at_commit']}^{{commit}}").decode().strip()
     changed = set(git(clean, "diff", "--name-only", "-z", "--no-renames", graph_commit, head)
                   .decode("utf-8").rstrip("\0").split("\0")) - {""}
@@ -289,6 +398,9 @@ def validate(repository, results, temp, summary, failures):
                     stream.write("def graphify_validation_target():\n    return 42\n\n"
                                  "def graphify_validation_caller():\n    return graphify_validation_target()\n")
                 baseline = results / "clean" / "graph.json"
+                add_arduino_probes(worktree, baseline)
+                # The probes append independent functions, so existing semantic
+                # entries must remain intact even in the two modified copies.
                 sources = set()
             else:
                 worktree, baseline, sources = clean, original / "graph.json", changed
@@ -297,11 +409,13 @@ def validate(repository, results, temp, summary, failures):
             for name in EXPORTS[1:]:
                 (worktree / "graphify-out" / name).unlink(missing_ok=True)
             run_update(worktree, output, env, summary)
-            graph = compare(baseline, output / "graph.json", sources, output / "comparison.json",
-                            summary, failures)
+            graph, directed = compare(baseline, output / "graph.json", sources,
+                                      output / "comparison.json", summary, failures)
             summary.append(f"- Diff detalhado: `{scenario}/comparison.json`.")
             summary.append("- Exportações produzidas: " + ", ".join(
                 name for name in EXPORTS if (output / name).is_file()) + ".")
+            validate_arduino(graph, worktree, output, scenario == "controlled",
+                             directed, summary, failures)
             require((output / "GRAPH_REPORT.md").is_file(), "O Graphify não gerou GRAPH_REPORT.md.")
             if scenario == "controlled":
                 symbols = {
