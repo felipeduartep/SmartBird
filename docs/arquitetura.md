@@ -720,7 +720,7 @@ O repositório do painel web hospedado reúne os arquivos essenciais para execu�
 
 ## **12. Comunicação JSON (Nuvem) e Protocolo UART**
 
-Esta seção apresenta uma visão geral da comunicação entre Arduino Mega e ESP8266. A especificação detalhada das mensagens, regras de validação, estados operacionais, códigos de erro, exemplos completos de payloads JSON e critérios de compatibilidade entre versões encontra-se documentada em [SmartBird – Protocolo de Comunicação](./protocolo_comunicacao_v1_0.2.3.md), documento complementar mantido separadamente para facilitar sua evolução independente da arquitetura geral.
+Esta seção apresenta uma visão geral da comunicação entre Arduino Mega e ESP8266. A especificação detalhada das mensagens, regras de validação, estados operacionais, códigos de erro, exemplos completos de payloads JSON e critérios de compatibilidade entre versões encontra-se documentada em [SmartBird – Protocolo de Comunicação](./protocolo-comunicacao.md), documento complementar mantido separadamente para facilitar sua evolução independente da arquitetura geral.
 A arquitetura de comunicação determina que o **JSON** seja utilizado ponta a ponta (Internet ➔ ESP8266 ➔ Arduino Mega). A comunicação no cabo físico (UART) entre o ESP8266 e o Mega trafega a string JSON completa e inalterada, mantendo o Arduino Mega como o validador e cérebro central do protocolo.
 
 ### **12.1. Exemplo de comando (Visão Nuvem / MQTT)**
@@ -964,7 +964,7 @@ Este documento deve ser utilizado como referência para compreender o funcioname
 
 A especificação detalhada da comunicação externa via nuvem (JSON) encontra-se no documento complementar:
 
-**[SmartBird – Protocolo de Comunicação](./protocolo_comunicacao_v1_0.2.3.md)**
+**[SmartBird – Protocolo de Comunicação](./protocolo-comunicacao.md)**
 
 Este documento define formalmente o contrato de dados utilizado pelo ESP8266 e a Aplicação Web, bem como as traduções locais repassadas ao Arduino Mega.
 

@@ -45,6 +45,19 @@ Sensores e Atuadores
 - Sensores Ultrassônicos
 - Servo Motor
 
+## Navegação do repositório
+
+| Componente | Entrada | Guia |
+| --- | --- | --- |
+| Painel de controle | [apps/web/index.html](apps/web/index.html) | [Execução e diagnóstico](apps/web/README.md) |
+| Landing page | [apps/landing-page/index.html](apps/landing-page/index.html) | [Recursos e publicação](apps/landing-page/README.md) |
+| Controle local | [Sketch do Arduino Mega](firmware/arduino-mega/arduino-mega.ino) | [Dependências e bancada](firmware/arduino-mega/README.md) |
+| Ponte MQTT/UART | [Sketch do ESP8266](firmware/esp8266/esp8266.ino) | [Preparação e conexão](firmware/esp8266/README.md) |
+
+Consulte a [arquitetura](docs/arquitetura.md), a [pinagem](docs/pinagem.md) e o [contrato de comunicação](docs/protocolo-comunicacao.md) antes de alterar uma interface entre componentes.
+
+O [validador experimental](tools/graphify/validate_graphify.py) compara o grafo oficial com um candidato em clone descartável. O workflow manual **Graphify — Validation Test** disponibiliza o resultado como artefato para revisão. O [mapa de caminhos](tools/graphify/repository-paths.json) relaciona as referências anteriores à estrutura atual.
+
 ## Objetivo
 
 Desenvolver uma solução inteligente capaz de automatizar tarefas de alimentação e hidratação, melhorar o monitoramento da rotina da ave e demonstrar a integração entre hardware, software e computação em nuvem.

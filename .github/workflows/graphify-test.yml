@@ -31,7 +31,7 @@ jobs:
           mkdir -p "$RESULTS"
           sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
             env -i PATH="$PATH" LANG=C.UTF-8 \
-            "$(command -v python)" .github/scripts/validate_graphify.py "$RESULTS"
+            "$(command -v python)" tools/graphify/validate_graphify.py "$RESULTS"
 
       - name: Show validation summary
         if: always()

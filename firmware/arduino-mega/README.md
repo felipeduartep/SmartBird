@@ -4,7 +4,7 @@ Este pacote contém a revisão dos módulos de firmware enviados para análise. 
 
 ## Arquivos
 
-- `Sistema_SmartBird_Arduino.ino`: ponto de entrada do Arduino.
+- `arduino-mega.ino`: ponto de entrada do Arduino.
 - `Estado_SB.h`: estados, configurações e dados compartilhados.
 - `Hardware_SB.h`: mapeamento dos pinos.
 - `Alimentacao.cpp/.h`: HX711 e servo da comporta.
@@ -109,3 +109,7 @@ Sao persistidos: peso-alvo, fator de calibracao da balanca, tempos maximos de al
 As alteracoes feitas por `set_schedule`, `remove_schedule`, `set_feeding_config`, pela edicao local de horarios, pela calibracao da balanca e pela confirmacao de limpeza solicitam gravacao. Se a gravacao falhar, a alteracao e revertida e o comando nao e confirmado como aceito.
 
 Na primeira inicializacao sem registro valido, o firmware mantem os valores padrao definidos em RAM. O primeiro salvamento de uma configuracao grava o primeiro registro valido. O layout atual usa a versao 1; qualquer mudanca futura na estrutura persistida deve incrementar `VERSAO_EEPROM`.
+
+## Ambiente de compilação da migração
+
+Na migração foram identificados Arduino CLI 0.35.3, core AVR 1.8.8, ArduinoJson 7.4.3, HX711 0.6.6, RTClib 2.1.4, Adafruit BusIO 1.17.4 e LiquidCrystal_I2C 2.0.0. O ambiente local precisava também da biblioteca Servo para concluir a compilação. Com as dependências disponíveis, execute `arduino-cli compile --fqbn arduino:avr:mega firmware/arduino-mega` na raiz do repositório.
