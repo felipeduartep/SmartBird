@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import defaultdict
 from importlib.metadata import version
 from pathlib import Path
 
@@ -15,8 +16,8 @@ from pathlib import Path
 EXPORTS = ("graph.json", "graph.html", "GRAPH_REPORT.md")
 KINDS = ("nodes", "links", "hyperedges")
 FIXTURE = "graphify_validation_fixture.py"
-MEGA = "Sistema_SmartBird_Arduino/Sistema_SmartBird_Arduino.ino"
-ESP8266 = "Sistema_SmartBird_ESP8266/Sistema_SmartBird_ESP8266.ino"
+MEGA = "firmware/arduino-mega/arduino-mega.ino"
+ESP8266 = "firmware/esp8266/esp8266.ino"
 SKETCHES = (MEGA, ESP8266)
 ARDUINO_PROBE = "graphifyValidationArduinoProbe"
 # These sketches declare free functions at column one. Match their current
@@ -35,6 +36,100 @@ def require(condition, message):
 
 def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args])
+
+
+def tracked_blobs(root, revision):
+    blobs = {}
+    for entry in git(root, "ls-tree", "-rz", revision).split(b"\0"):
+        if entry:
+            metadata, path = entry.split(b"\t", 1)
+            blobs[path.decode("utf-8")] = metadata.split()[2]
+    return blobs
+
+
+def prepare_baseline(clean, graph_commit, head, original, results):
+    """Translate provenance only in the disposable checkout and record every exception."""
+    old = tracked_blobs(clean, graph_commit)
+    new = tracked_blobs(clean, head)
+    plan = json.loads(Path(__file__).with_name("repository-paths.json").read_text(encoding="utf-8"))
+    moved = {a: b for a, b in plan.items() if a in old and a not in new and b in new}
+    translated = {moved.get(path, path): blob for path, blob in old.items()}
+    changed = {p for p in translated.keys() | new.keys() if translated.get(p) != new.get(p)}
+    if not moved:
+        return original, changed
+
+    from graphify.extract import extract
+
+    graph, _ = read_graph(original)
+    paths = {moved[n["source_file"]] for n in graph["nodes"]
+             if n.get("_origin") == "ast" and n.get("source_file") in moved}
+    # Learn the extractor's actual IDs. Keep this auxiliary cache outside the
+    # checkout so the first graphify update still exercises a cold cache.
+    with tempfile.TemporaryDirectory() as scratch:
+        extracted = extract([clean / p for p in sorted(paths)], root=clean, cache_root=Path(scratch))
+    by_symbol = defaultdict(list)
+    for n in extracted["nodes"]:
+        if n.get("source_file"):
+            by_symbol[(Path(n["source_file"]).as_posix(), n["label"])].append(n)
+
+    obsolete = {n["id"] for n in graph["nodes"] if n.get("source_file") == "README.md"
+                and n["id"] in {"readme_hivemq_cloud", "readme_ponte_esp32"}}
+    excluded = {"nodes": [], "links": [], "hyperedges": []}
+    ids = {}
+    unresolved = []
+    for n in graph["nodes"]:
+        old_path = n.get("source_file")
+        if old_path not in moved or n.get("_origin") != "ast":
+            continue
+        dest = moved[old_path]
+        label = Path(dest).name if n["label"] == Path(old_path).name else n["label"]
+        matches = by_symbol[(dest, label)]
+        if len(matches) > 1:
+            matches = [m for m in matches if m.get("source_location") == n.get("source_location")]
+        if len(matches) == 1:
+            ids[n["id"]] = matches[0]["id"]
+            n["label"] = label
+        else:
+            unresolved.append(n["id"])
+
+    for kind in KINDS:
+        kept = []
+        for item in graph[kind]:
+            if kind == "nodes":
+                members = [item["id"]]
+            elif kind == "links":
+                members = [item["source"], item["target"]]
+            else:
+                members = item["nodes"]
+            if obsolete.intersection(members):
+                excluded[kind].append(item)
+                continue
+            if kind != "nodes" and is_semantic(kind, item):
+                require(not set(unresolved).intersection(members),
+                        f"Destino AST ambíguo ou ausente em relação semântica: {members}")
+            if item.get("source_file") in moved:
+                item["source_file"] = moved[item["source_file"]]
+            if kind == "nodes":
+                item["id"] = ids.get(item["id"], item["id"])
+            elif kind == "links":
+                item["source"], item["target"] = (ids.get(k, k) for k in members)
+            else:
+                item["nodes"] = [ids.get(k, k) for k in members]
+            kept.append(item)
+        graph[kind] = kept
+    if "hyperedges" in graph.get("graph", {}):
+        graph["graph"]["hyperedges"] = graph["hyperedges"]
+    audit = {
+        "renames": {a: {"destination": b, "same_git_blob": old[a] == new[b]} for a, b in moved.items()},
+        "ast_id_map": ids, "unmatched_ast_nodes_for_reextraction": unresolved,
+        "excluded_obsolete_readme_claims_and_incident_relations": excluded,
+    }
+    (results / "migration.json").write_text(json.dumps(audit, indent=2, ensure_ascii=False), encoding="utf-8")
+    baseline = results / "baseline-migrated.json"
+    baseline.write_text(json.dumps(graph, ensure_ascii=False), encoding="utf-8")
+    read_graph(baseline)
+    shutil.copyfile(baseline, clean / "graphify-out" / "graph.json")
+    return baseline, changed
 
 
 def read_graph(path):
@@ -263,7 +358,7 @@ def validate_arduino(graph, root, output, controlled, directed, summary, failure
 
     for sketch, callee, callee_path in (
         (ESP8266, "lerDadosDoMega", ESP8266),
-        (MEGA, "atualizarControle", "Sistema_SmartBird_Arduino/Controle_SB.cpp"),
+        (MEGA, "atualizarControle", "firmware/arduino-mega/Controle_SB.cpp"),
     ):
         callers = set(symbols[sketch].get("loop", []))
         targets = {node["id"] for node in graph["nodes"].values()
@@ -298,7 +393,7 @@ def validate_arduino(graph, root, output, controlled, directed, summary, failure
 
 
 def run_graphify(args, cwd, env, log, timeout):
-    command = ["graphify", *args]
+    command = [sys.executable, "-m", "graphify", *args] if os.name == "nt" else ["graphify", *args]
     started = time.monotonic()
     try:
         result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, timeout=timeout)
@@ -357,17 +452,35 @@ def validate(repository, results, temp, summary, failures):
                     str(repository), str(clean)], check=True)
     head = git(repository, "rev-parse", "HEAD").decode().strip()
     git(clean, "checkout", "--quiet", "--detach", head)
+    snapshot = head
+    if "--working-tree" in sys.argv[2:]:
+        require(not results.is_relative_to(repository), "Guarde os resultados fora do repositório.")
+        paths = git(repository, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+        for raw in paths.split(b"\0"):
+            if not raw:
+                continue
+            rel = raw.decode("utf-8")
+            source, dest = repository / rel, clean / rel
+            if source.is_file():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, dest)
+            elif not source.exists():
+                dest.unlink(missing_ok=True)
+        git(clean, "add", "-A")
+        snapshot = git(clean, "write-tree").decode().strip()
+        summary.append(f"- Snapshot local sem commit (árvore Git): `{snapshot}`.")
     mapping = (clean / ".graphifyrc").read_text(encoding="utf-8-sig")
     require(re.search(r"^\s*language\.ino\s*=\s*\.cpp\s*$", mapping, re.MULTILINE),
             "O checkout de teste não contém language.ino=.cpp no .graphifyrc.")
     graph_commit = git(clean, "rev-parse", "--verify", f"{base_graph['built_at_commit']}^{{commit}}").decode().strip()
-    changed = set(git(clean, "diff", "--name-only", "-z", "--no-renames", graph_commit, head)
-                  .decode("utf-8").rstrip("\0").split("\0")) - {""}
+    clean_baseline, changed = prepare_baseline(clean, graph_commit, snapshot, original / "graph.json", results)
 
     home = temp / "home"
     home.mkdir()
     env = {"HOME": str(home), "PATH": os.environ["PATH"], "LANG": "C.UTF-8",
-           "GIT_CONFIG_NOSYSTEM": "1", "PYTHONNOUSERSITE": "1"}
+           "GIT_CONFIG_NOSYSTEM": "1", "PYTHONNOUSERSITE": "1", "PYTHONIOENCODING": "utf-8"}
+    if os.name == "nt":
+        env.update(SYSTEMROOT=os.environ["SYSTEMROOT"], USERPROFILE=str(home), TEMP=str(temp), TMP=str(temp))
     cli_version = version("graphifyy")
     summary.append(f"- Versão instalada de `graphifyy`: `{cli_version}`.")
     require(cli_version == "0.9.126", f"Versão inesperada: {cli_version}")
@@ -403,7 +516,7 @@ def validate(repository, results, temp, summary, failures):
                 # entries must remain intact even in the two modified copies.
                 sources = set()
             else:
-                worktree, baseline, sources = clean, original / "graph.json", changed
+                worktree, baseline, sources = clean, clean_baseline, changed
             # Remove derived presentation files in the copy so artifacts are fresh
             # if this version of Graphify emits them.
             for name in EXPORTS[1:]:
@@ -411,6 +524,15 @@ def validate(repository, results, temp, summary, failures):
             run_update(worktree, output, env, summary)
             graph, directed = compare(baseline, output / "graph.json", sources,
                                       output / "comparison.json", summary, failures)
+            missing_sources = sorted({item["source_file"] for items in graph.values() for item in items.values()
+                                      if item.get("source_file") and not (worktree / item["source_file"]).is_file()})
+            ast_sources = {node.get("source_file") for node in graph["nodes"].values() if node.get("_origin") == "ast"}
+            coverage = {p.relative_to(worktree).as_posix(): p.relative_to(worktree).as_posix() in ast_sources
+                        for p in sorted((worktree / "firmware").rglob("*")) if p.suffix in {".h", ".cpp"}}
+            (output / "sources.json").write_text(json.dumps({"missing": missing_sources, "firmware": coverage},
+                                                            indent=2, ensure_ascii=False), encoding="utf-8")
+            if missing_sources or not all(coverage.values()):
+                failures.append(f"{scenario}: referências de origem ou cobertura .h/.cpp incompletas. Consulte sources.json.")
             summary.append(f"- Diff detalhado: `{scenario}/comparison.json`.")
             summary.append("- Exportações produzidas: " + ", ".join(
                 name for name in EXPORTS if (output / name).is_file()) + ".")
