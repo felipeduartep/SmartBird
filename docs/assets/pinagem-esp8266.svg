@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1074" viewBox="0 0 1120 1074" role="img" aria-labelledby="titulo descricao" font-family="Segoe UI, Arial, sans-serif">
+  <title id="titulo">SmartBird — Pinagem do ESP8266</title>
+  <desc id="descricao">Vista superior esquemática do NodeMCU. D5 recebe do TX1 do Mega após adaptação de nível. D6 envia ao RX1. GND comum, rádio Wi-Fi e diagnóstico USB aparecem separadamente.</desc>
+  <!-- Formas e textos editáveis. Cada conjunto funcional está em um grupo identificado. -->
+  <defs>
+    <marker id="seta-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" stroke="#18588B" stroke-width="1.6" fill="none" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="1074" rx="0" fill="#FFFFFF" stroke="none" />
+  <g id="cabecalho">
+    <rect x="0" y="0" width="1120" height="10" rx="0" fill="#174C51" stroke="none" />
+    <text x="32" y="49" font-size="19" fill="#174C51" font-weight="700" letter-spacing="2">SMARTBIRD</text>
+    <text x="32" y="98" font-size="41" fill="#182F36" font-weight="700">Pinagem do ESP8266</text>
+    <text x="33" y="130" font-size="20" fill="#405C62" font-weight="400">Ponte NodeMCU  /  interface entre a rede Wi-Fi e a Serial1 do Arduino Mega</text>
+  </g>
+  <g id="placa-e-enlace">
+    <rect x="32" y="157" width="1056" height="530" rx="12" fill="#F6FAF9" stroke="#CAD9DA" />
+    <text x="53" y="192" font-size="23" fill="#182F36" font-weight="700">Vista superior e enlace entre placas</text>
+    <text x="54" y="220" font-size="18" fill="#405C62" font-weight="400">SoftwareSerial · 9600 baud · 8N1 · um objeto JSON por linha</text>
+    <rect x="67" y="248" width="315" height="397" rx="18" fill="#174C51" stroke="#103F43" />
+    <circle cx="82" cy="264" r="6" fill="#CCDADB" stroke="none" stroke-width="1" />
+    <circle cx="82" cy="264" r="3" fill="#FFFFFF" stroke="none" stroke-width="1" />
+    <circle cx="366" cy="264" r="6" fill="#CCDADB" stroke="none" stroke-width="1" />
+    <circle cx="366" cy="264" r="3" fill="#FFFFFF" stroke="none" stroke-width="1" />
+    <circle cx="82" cy="630" r="6" fill="#CCDADB" stroke="none" stroke-width="1" />
+    <circle cx="82" cy="630" r="3" fill="#FFFFFF" stroke="none" stroke-width="1" />
+    <circle cx="366" cy="630" r="6" fill="#CCDADB" stroke="none" stroke-width="1" />
+    <circle cx="366" cy="630" r="3" fill="#FFFFFF" stroke="none" stroke-width="1" />
+    <rect x="148" y="260" width="150" height="178" rx="5" fill="#32645E" stroke="#ADC8BE" />
+    <path d="M164 302 v-25 h16 v18 h17 v-18 h17 v18 h17 v-18 h17 v18 h17 v-18 h15" stroke="#DABD79" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <rect x="156" y="316" width="134" height="111" rx="6" fill="#D8E5E3" stroke="#71938F" />
+    <text x="223" y="367" font-size="24" fill="#182F36" font-weight="700" text-anchor="middle">ESP8266</text>
+    <text x="223" y="394" font-size="19" fill="#405C62" font-weight="500" text-anchor="middle">Wi-Fi</text>
+    <text x="222" y="470" font-size="23" fill="#EDF9F8" font-weight="700" text-anchor="middle">NodeMCU</text>
+    <rect x="199" y="534" width="46" height="48" rx="3" fill="#253B40" stroke="#9AB5B5" />
+    <rect x="181" y="616" width="84" height="40" rx="6" fill="#DFE9E8" stroke="#567779" />
+    <text x="223" y="642" font-size="16" fill="#182F36" font-weight="700" text-anchor="middle">USB</text>
+    <circle cx="90" cy="282" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="282" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="305" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="305" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="328" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="328" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="351" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="351" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="374" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="374" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="397" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="397" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="420" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="420" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="443" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="443" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="466" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="466" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="489" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="489" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="512" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="512" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="535" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="535" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="558" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="558" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="581" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="581" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="90" cy="604" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="604" r="6" fill="#64857F" stroke="#BCD4CC" stroke-width="1.6" />
+    <circle cx="356" cy="443" r="7" fill="#B5DDF7" stroke="#18588B" stroke-width="1.4" />
+    <circle cx="356" cy="466" r="7" fill="#B5DDF7" stroke="#18588B" stroke-width="1.4" />
+    <text x="340" y="448" font-size="15" fill="#EDF9F8" font-weight="700" text-anchor="end">D5</text>
+    <text x="340" y="471" font-size="15" fill="#EDF9F8" font-weight="700" text-anchor="end">D6</text>
+    <circle cx="356" cy="581" r="7" fill="#DFE5EA" stroke="#3D4954" stroke-width="1.4" />
+    <text x="339" y="586" font-size="15" fill="#EDF9F8" font-weight="700" text-anchor="end">GND</text>
+    <text x="54" y="675" font-size="16" fill="#405C62" font-weight="400">Posição esquemática · conferir a revisão e a serigrafia da placa.</text>
+    <text x="644" y="275" font-size="20" fill="#18588B" font-weight="700" text-anchor="middle">Adaptação de nível</text>
+    <text x="966" y="275" font-size="23" fill="#182F36" font-weight="700" text-anchor="middle">Mega 2560</text>
+    <rect x="560" y="306" width="168" height="76" rx="8" fill="#E4F1FA" stroke="#18588B" />
+    <text x="644" y="337" font-size="22" fill="#18588B" font-weight="700" text-anchor="middle">5 V → 3,3 V</text>
+    <text x="644" y="363" font-size="15" fill="#182F36" font-weight="500" text-anchor="middle">sentido Mega → ESP</text>
+    <rect x="856" y="312" width="207" height="65" rx="8" fill="white" stroke="#CAD9DA" />
+    <text x="873" y="340" font-size="22" fill="#182F36" font-weight="700">D18 / TX1</text>
+    <text x="873" y="362" font-size="16" fill="#405C62" font-weight="400">Saída da Serial1</text>
+    <path d="M856 345 H730" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" />
+    <path d="M560 345 H472 V443 H364" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" />
+    <text x="489" y="412" font-size="19" fill="#18588B" font-weight="700">RX · GPIO14</text>
+    <text x="489" y="436" font-size="16" fill="#405C62" font-weight="400">Entrada no ESP · retorno do Mega</text>
+    <rect x="856" y="467" width="207" height="65" rx="8" fill="white" stroke="#CAD9DA" />
+    <text x="873" y="494" font-size="22" fill="#182F36" font-weight="700">D19 / RX1</text>
+    <text x="873" y="518" font-size="16" fill="#405C62" font-weight="400">Entrada da Serial1</text>
+    <path d="M364 466 H428 V501 H854" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" />
+    <text x="488" y="488" font-size="19" fill="#18588B" font-weight="700">TX · GPIO12</text>
+    <text x="488" y="527" font-size="16" fill="#405C62" font-weight="400">Saída do ESP · comandos e pedidos</text>
+    <rect x="856" y="552" width="207" height="61" rx="8" fill="white" stroke="#CAD9DA" />
+    <text x="873" y="577" font-size="20" fill="#3D4954" font-weight="700">GND</text>
+    <text x="873" y="600" font-size="16" fill="#405C62" font-weight="400">Terra do Mega</text>
+    <path d="M364 581 H856" stroke="#3D4954" stroke-width="2.8" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="489" y="570" font-size="18" fill="#3D4954" font-weight="600">Referência comum</text>
+  </g>
+  <text x="33" y="728" font-size="23" fill="#182F36" font-weight="700">Canais da ponte</text>
+  <rect x="32" y="750" width="348" height="120" rx="8" fill="#E4F1FA" stroke="#CAD9DA" />
+  <text x="48" y="781" font-size="20" fill="#18588B" font-weight="700">Wi-Fi · MQTT sobre TLS</text>
+  <text x="48" y="809" font-size="16" fill="#182F36" font-weight="400">Broker EMQX na porta 8883.</text>
+  <text x="48" y="831" font-size="16" fill="#182F36" font-weight="400">Recebe comandos e publica respostas</text>
+  <text x="48" y="853" font-size="16" fill="#182F36" font-weight="400">e telemetria por rádio.</text>
+  <rect x="394" y="750" width="336" height="120" rx="8" fill="#F1EAF7" stroke="#CAD9DA" />
+  <text x="410" y="781" font-size="20" fill="#694782" font-weight="700">Diagnóstico e indicadores</text>
+  <text x="410" y="809" font-size="16" fill="#182F36" font-weight="400">USB serial a 115200 baud.</text>
+  <text x="410" y="831" font-size="16" fill="#182F36" font-weight="400">O sketch registra o estado pela serial.</text>
+  <text x="410" y="853" font-size="16" fill="#182F36" font-weight="400">Os LEDs do painel são saídas do Mega.</text>
+  <rect x="744" y="750" width="344" height="120" rx="8" fill="#FBE8EC" stroke="#CAD9DA" />
+  <text x="760" y="781" font-size="20" fill="#A12739" font-weight="700">Alimentação positiva (+)</text>
+  <text x="760" y="809" font-size="16" fill="#182F36" font-weight="400">GPIOs no domínio de 3,3 V.</text>
+  <text x="760" y="831" font-size="16" fill="#182F36" font-weight="400">A origem de alimentação do NodeMCU</text>
+  <text x="760" y="853" font-size="16" fill="#182F36" font-weight="400">e o terminal usado exigem inspeção.</text>
+  <rect x="32" y="895" width="1056" height="90" rx="10" fill="#FFF4CE" stroke="#855800" stroke-dasharray="6 4" />
+  <text x="50" y="924" font-size="19" fill="#855800" font-weight="700">Conferir na montagem</text>
+  <text x="50" y="951" font-size="17" fill="#182F36" font-weight="400">Identificar a revisão NodeMCU, a fonte e o GND usado no chicote. Confirmar o adaptador no caminho D18 → D5</text>
+  <text x="50" y="974" font-size="17" fill="#182F36" font-weight="400">e medir os níveis nos dois receptores. O desenho indica os sinais lógicos usados pelo sketch.</text>
+  <g id="legenda">
+    <path d="M32 1014 H1088" stroke="#CAD9DA" stroke-width="1" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <circle cx="40" cy="1041" r="6" fill="#14634E" stroke="none" stroke-width="1" />
+    <text x="52" y="1047" font-size="16" fill="#182F36" font-weight="600">Sensores</text>
+    <circle cx="170" cy="1041" r="6" fill="#96421F" stroke="none" stroke-width="1" />
+    <text x="182" y="1047" font-size="16" fill="#182F36" font-weight="600">Atuadores</text>
+    <circle cx="306" cy="1041" r="6" fill="#18588B" stroke="none" stroke-width="1" />
+    <text x="318" y="1047" font-size="16" fill="#182F36" font-weight="600">Comunicação</text>
+    <circle cx="479" cy="1041" r="6" fill="#694782" stroke="none" stroke-width="1" />
+    <text x="491" y="1047" font-size="16" fill="#182F36" font-weight="600">Interface física</text>
+    <circle cx="664" cy="1041" r="6" fill="#A12739" stroke="none" stroke-width="1" />
+    <text x="676" y="1047" font-size="16" fill="#182F36" font-weight="600">Positivo (+)</text>
+    <circle cx="814" cy="1041" r="6" fill="#3D4954" stroke="none" stroke-width="1" />
+    <text x="826" y="1047" font-size="16" fill="#182F36" font-weight="600">GND</text>
+    <rect x="919" y="1032" width="17" height="12" rx="2" fill="#FFF4CE" stroke="#855800" stroke-dasharray="3 2" />
+    <text x="945" y="1047" font-size="16" fill="#182F36" font-weight="600">A conferir</text>
+  </g>
+</svg>

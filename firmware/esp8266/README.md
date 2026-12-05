@@ -4,4 +4,4 @@ Abra `esp8266.ino` no Arduino IDE. A arquitetura identifica o hardware como Node
 
 Configure os parâmetros de Wi-Fi e MQTT apenas na cópia local usada para a gravação. Mantenha as credenciais fora do Git. A UART com o Mega opera a **9600 baud**. Confira o terra comum, os níveis lógicos e os pinos antes de conectar as placas. Em bancada, acompanhe a conexão e teste uma consulta de agenda pelo painel até receber o ACK e a resposta.
 
-Consulte a [pinagem](../../docs/pinagem.md), o [protocolo](../../docs/protocolo-comunicacao.md) e o [guia de estudo da ponte v2.4](../../docs/esp8266.md). O guia descreve uma revisão histórica e inclui exemplos de UART a 4800 baud. Para a bancada atual, prevalecem as constantes do sketch e do firmware Mega.
+Para montar o enlace e investigar uma consulta, consulte a [pinagem](../../docs/pinagem.md), o [protocolo](../../docs/protocolo-comunicacao.md) e o [guia da ponte](../../docs/esp8266.md). No primeiro ensaio, confira a assinatura do tópico de comandos e os três pacotes de uma consulta identificada. O [manual de montagem](../../docs/manual-montagem.md) reúne os testes integrados.
