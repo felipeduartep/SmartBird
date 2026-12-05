@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -190,6 +191,35 @@ def local_state(root):
     return f"{cache_files} arquivos de cache, manifestos: {', '.join(manifests) or 'ausentes'}"
 
 
+def run_graphify(args, cwd, env, log, timeout):
+    command = ["graphify", *args]
+    started = time.monotonic()
+    try:
+        result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, timeout=timeout)
+        returncode = str(result.returncode)
+        stdout, stderr = result.stdout, result.stderr
+    except subprocess.TimeoutExpired as error:
+        returncode = f"indisponível (tempo limite de {timeout} s)"
+        stdout, stderr = error.stdout or b"", error.stderr or b""
+        result = None
+    except OSError as error:
+        log.write_text(f"Comando: {' '.join(command)}\nCódigo de saída: indisponível\n"
+                       f"--- stdout ---\n\n--- stderr ---\n{error}\n", encoding="utf-8")
+        raise
+
+    report = (
+        f"Comando: {' '.join(command)}\nCódigo de saída: {returncode}\n"
+        f"Tempo: {time.monotonic() - started:.2f} s\n"
+        f"--- stdout ---\n{stdout.decode('utf-8', errors='replace')}\n"
+        f"--- stderr ---\n{stderr.decode('utf-8', errors='replace')}\n"
+    )
+    log.write_text(report, encoding="utf-8")
+    print(report, flush=True)
+    if result is None:
+        raise RuntimeError(f"{' '.join(command)} excedeu {timeout} segundos. Consulte {log.name}.")
+    return result
+
+
 def run_update(root, artifacts, env, summary):
     artifacts.mkdir(parents=True, exist_ok=True)
     summary.append(f"- Estado inicial: {local_state(root)}.")
@@ -197,21 +227,13 @@ def run_update(root, artifacts, env, summary):
     original_mtime = graph_path.stat().st_mtime_ns
     started = time.monotonic()
     try:
-        result = subprocess.run(
-            ["graphify", "update", "."], cwd=root, env=env, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,
-        )
-        (artifacts / "update.log").write_text(result.stdout, encoding="utf-8")
-        print(result.stdout, flush=True)
+        result = run_graphify(["update", "."], root, env, artifacts / "update.log", timeout=300)
         summary.append(f"- Código de saída: {result.returncode}.")
         require(result.returncode == 0, "graphify update . falhou. Consulte update.log.")
-        require(not any(message in result.stdout.lower() for message in (
-            "refused to shrink", "refusing to overwrite", "graph was not updated",
+        require(not any(message in stream.lower() for stream in (result.stdout, result.stderr) for message in (
+            b"refused to shrink", b"refusing to overwrite", b"graph was not updated",
         )), "O log indica que a atualização foi recusada.")
         require(graph_path.stat().st_mtime_ns != original_mtime, "O Graphify não regravou graph.json.")
-    except subprocess.TimeoutExpired as error:
-        (artifacts / "update.log").write_bytes(error.output or b"")
-        raise RuntimeError("graphify update . excedeu 300 segundos.") from error
     finally:
         copy_exports(root / "graphify-out", artifacts)
         summary.append(f"- Tempo do comando: {time.monotonic() - started:.2f} s.")
@@ -238,19 +260,21 @@ def validate(repository, results, temp, summary, failures):
     env = {"HOME": str(home), "PATH": os.environ["PATH"], "LANG": "C.UTF-8",
            "GIT_CONFIG_NOSYSTEM": "1", "PYTHONNOUSERSITE": "1"}
     cli_version = version("graphifyy")
+    summary.append(f"- Versão instalada de `graphifyy`: `{cli_version}`.")
     require(cli_version == "0.9.126", f"Versão inesperada: {cli_version}")
     summary.extend([
-        f"- Graphify: `{cli_version}`. Revisão original do grafo: `{graph_commit}`.",
+        f"- Revisão original do grafo: `{graph_commit}`.",
         f"- Revisão em teste: `{head}`.",
         "- Graphify executado com rede isolada, diretório pessoal vazio e ambiente sem credenciais de API.",
         "- O cenário limpo parte apenas dos arquivos versionados. O cenário controlado reutiliza "
         "o estado da primeira execução; os tempos incluem cargas diferentes e não isolam o efeito do cache.",
     ])
-    help_result = subprocess.run(["graphify", "update", "--help"], cwd=temp, env=env,
-                                 capture_output=True, text=True, timeout=30)
-    (results / "update-help.log").write_text(help_result.stdout + help_result.stderr, encoding="utf-8")
-    require(help_result.returncode == 0 and "update" in help_result.stdout.lower(),
-            "O CLI não confirmou suporte ao subcomando update. Consulte update-help.log.")
+    help_result = run_graphify(["--help"], temp, env, results / "update-help.log", timeout=30)
+    require(help_result.returncode == 0, "graphify --help falhou. Consulte update-help.log.")
+    command_entry = rb"^[ \t]*update[ \t]+(?:<path>|\[path\])(?=[ \t\r\n]|$)"
+    require(any(re.search(command_entry, stream, re.MULTILINE)
+                for stream in (help_result.stdout, help_result.stderr)),
+            "O comando update não aparece na lista de comandos. Consulte update-help.log.")
 
     for scenario in ("clean", "controlled"):
         summary.extend(["", f"## Cenário {scenario}"])
