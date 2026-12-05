@@ -10,8 +10,6 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      RESULTS: ${{ runner.temp }}/graphify-validation
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +27,7 @@ jobs:
 
       - name: Run validation without network access
         run: |
+          RESULTS="$RUNNER_TEMP/graphify-validation"
           mkdir -p "$RESULTS"
           sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
             env -i PATH="$PATH" LANG=C.UTF-8 \
@@ -37,8 +36,8 @@ jobs:
       - name: Show validation summary
         if: always()
         run: |
-          if [ -f "$RESULTS/comparison.md" ]; then
-            cat "$RESULTS/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/graphify-validation/comparison.md" ]; then
+            cat "$RUNNER_TEMP/graphify-validation/comparison.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload validation artifacts
@@ -46,5 +45,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: graphify-validation
-          path: ${{ env.RESULTS }}
+          path: ${{ runner.temp }}/graphify-validation
           if-no-files-found: error
