@@ -1,0 +1,321 @@
+"""Exercise Graphify on disposable checkouts and record an element-level diff."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from importlib.metadata import version
+from pathlib import Path
+
+
+EXPORTS = ("graph.json", "graph.html", "GRAPH_REPORT.md")
+KINDS = ("nodes", "links", "hyperedges")
+FIXTURE = "graphify_validation_fixture.py"
+SECTIONS = {"nodes": "Nós", "links": "Relações", "hyperedges": "Hiperarestas"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", "-C", str(root), *args])
+
+
+def read_graph(path):
+    graph = json.loads(path.read_text(encoding="utf-8"))
+    require(isinstance(graph, dict), f"{path}: raiz do JSON inválida")
+    for flag in ("directed", "multigraph"):
+        require(type(graph.get(flag)) is bool, f"{path}: campo {flag} inválido")
+
+    indexed = {}
+    for kind in KINDS:
+        items = graph.get(kind)
+        require(isinstance(items, list), f"{path}: {kind} deve ser uma lista")
+        index = {}
+        for item in items:
+            require(isinstance(item, dict), f"{path}: item inválido em {kind}")
+            fields = ("source", "target", "relation") if kind == "links" else ("id",)
+            require(all(isinstance(item.get(f), str) and item[f] for f in fields),
+                    f"{path}: identidade inválida em {kind}: {item}")
+            item = item.copy()
+            if kind == "links":
+                if not graph["directed"]:
+                    item["source"], item["target"] = sorted((item["source"], item["target"]))
+                key = (item["source"], item["target"], item.get("key")) if graph["multigraph"] else (
+                    item["source"], item["target"])
+            else:
+                key = item["id"]
+            if kind == "hyperedges":
+                members = item.get("nodes")
+                require(isinstance(members, list) and len(members) >= 2
+                        and all(isinstance(n, str) and n for n in members)
+                        and len(set(members)) == len(members),
+                        f"{path}: membros inválidos na hiperaresta {key}")
+                item["nodes"] = sorted(members)
+            require(key not in index, f"{path}: identidade duplicada em {kind}: {key}")
+            index[key] = item
+        indexed[kind] = index
+    return graph, indexed
+
+
+def integrity_issues(indexed):
+    nodes = indexed["nodes"]
+    issues = set()
+    for edge in indexed["links"].values():
+        source, target = edge["source"], edge["target"]
+        if source not in nodes or target not in nodes:
+            issues.add(f"Relação sem nó de origem ou destino: {source} → {target}")
+        if source == target:
+            issues.add(f"Relação de um nó consigo mesmo: {source}")
+    for group in indexed["hyperedges"].values():
+        for member in set(group["nodes"]) - nodes.keys():
+            issues.add(f"Hiperaresta {group['id']} sem o membro {member}")
+    return issues
+
+
+def delta(before, after):
+    return {
+        "added": [after[key] for key in sorted(after.keys() - before.keys())],
+        "removed": [before[key] for key in sorted(before.keys() - after.keys())],
+        "modified": [
+            {"before": before[key], "after": after[key]}
+            for key in sorted(before.keys() & after.keys()) if before[key] != after[key]
+        ],
+    }
+
+
+def is_semantic(kind, item):
+    # The official graph has provenance on extracted items and untagged
+    # structural stubs for external libraries.
+    return kind == "hyperedges" or item.get("_origin") == "semantic"
+
+
+def semantic_content(item):
+    # Clustering and layout may change independently of extracted information.
+    return {key: value for key, value in item.items()
+            if key not in {"community", "community_name", "x", "y", "_origin"}}
+
+
+def compare(before_path, after_path, changed_sources, output, summary, failures):
+    before_graph, before = read_graph(before_path)
+    after_graph, after = read_graph(after_path)
+    for flag in ("directed", "multigraph"):
+        if before_graph[flag] != after_graph[flag]:
+            failures.append(f"O tipo do grafo mudou ({flag}).")
+
+    comparison = {}
+    summary.extend([
+        "", "| Elementos | Antes | Depois | Adicionados | Removidos | Modificados |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ])
+    for kind in KINDS:
+        original, updated = before[kind], after[kind]
+        changes = delta(original, updated)
+        summary.append(
+            f"| {SECTIONS[kind]} | {len(original)} | {len(updated)} | "
+            f"{len(changes['added'])} | {len(changes['removed'])} | {len(changes['modified'])} |"
+        )
+        semantic = {key: item for key, item in original.items() if is_semantic(kind, item)}
+        preserved, review, losses = [], [], []
+        for key, item in semantic.items():
+            replacement = updated.get(key)
+            same = (replacement is not None and is_semantic(kind, replacement)
+                    and semantic_content(item) == semantic_content(replacement))
+            if item.get("source_file") in changed_sources:
+                review.append({"before": item, "after": replacement, "preserved": same})
+            elif same:
+                preserved.append(key)
+            else:
+                losses.append({"before": item, "after": replacement})
+        comparison[kind] = {
+            "before_count": len(original),
+            "after_count": len(updated),
+            **changes,
+            "semantic_preserved_from_unchanged_sources": preserved,
+            "semantic_review_for_changed_sources": review,
+            "semantic_losses_from_unchanged_sources": losses,
+        }
+        if losses:
+            failures.append(f"{SECTIONS[kind]}: {len(losses)} perdas ou alterações semânticas de fontes intactas.")
+        if any(not item["preserved"] for item in review):
+            failures.append(f"{SECTIONS[kind]}: divergências semânticas em fontes alteradas exigem revisão.")
+    baseline = integrity_issues(before)
+    current = integrity_issues(after)
+    comparison["integrity"] = {
+        "original": sorted(baseline), "updated": sorted(current), "introduced": sorted(current - baseline),
+    }
+    structural_sources = [
+        {node["source_file"] for node in graph["nodes"].values()
+         if node.get("_origin") == "ast" and node.get("source_file")}
+        for graph in (before, after)
+    ]
+    missing_coverage = sorted(structural_sources[0] - structural_sources[1] - changed_sources)
+    comparison["unchanged_sources_without_structural_nodes_after_update"] = missing_coverage
+    comparison["changed_sources_since_graph"] = sorted(changed_sources)
+    output.write_text(json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    summary.append("")
+    for kind in KINDS:
+        item = comparison[kind]
+        summary.append(
+            f"- {SECTIONS[kind]} (semântica): "
+            f"{len(item['semantic_preserved_from_unchanged_sources'])} preservados de fontes intactas, "
+            f"{len(item['semantic_losses_from_unchanged_sources'])} divergentes de fontes intactas e "
+            f"{len(item['semantic_review_for_changed_sources'])} ligados a fontes alteradas (revisão de validade)."
+        )
+    summary.append(f"- Inconsistências de integridade: {len(baseline)} antes, {len(current)} depois.")
+    if current - baseline:
+        failures.append(f"{len(current - baseline)} novas inconsistências no grafo.")
+    if missing_coverage:
+        failures.append("Fontes intactas perderam todos os nós estruturais: " + ", ".join(missing_coverage))
+    return after
+
+
+def copy_exports(source, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in EXPORTS:
+        if (source / name).is_file():
+            shutil.copy2(source / name, destination / name)
+
+
+def local_state(root):
+    out = root / "graphify-out"
+    cache_files = sum(path.is_file() for path in (out / "cache").rglob("*"))
+    manifests = sorted(path.name for path in out.iterdir() if "manifest" in path.name)
+    return f"{cache_files} arquivos de cache, manifestos: {', '.join(manifests) or 'ausentes'}"
+
+
+def run_update(root, artifacts, env, summary):
+    artifacts.mkdir(parents=True, exist_ok=True)
+    summary.append(f"- Estado inicial: {local_state(root)}.")
+    graph_path = root / "graphify-out" / "graph.json"
+    original_mtime = graph_path.stat().st_mtime_ns
+    started = time.monotonic()
+    try:
+        result = subprocess.run(
+            ["graphify", "update", "."], cwd=root, env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,
+        )
+        (artifacts / "update.log").write_text(result.stdout, encoding="utf-8")
+        print(result.stdout, flush=True)
+        summary.append(f"- Código de saída: {result.returncode}.")
+        require(result.returncode == 0, "graphify update . falhou. Consulte update.log.")
+        require(not any(message in result.stdout.lower() for message in (
+            "refused to shrink", "refusing to overwrite", "graph was not updated",
+        )), "O log indica que a atualização foi recusada.")
+        require(graph_path.stat().st_mtime_ns != original_mtime, "O Graphify não regravou graph.json.")
+    except subprocess.TimeoutExpired as error:
+        (artifacts / "update.log").write_bytes(error.output or b"")
+        raise RuntimeError("graphify update . excedeu 300 segundos.") from error
+    finally:
+        copy_exports(root / "graphify-out", artifacts)
+        summary.append(f"- Tempo do comando: {time.monotonic() - started:.2f} s.")
+    summary.append(f"- Estado após atualização: {local_state(root)}.")
+
+
+def validate(repository, results, temp, summary, failures):
+    original = results / "original"
+    copy_exports(repository / "graphify-out", original)
+    for name in EXPORTS:
+        require((original / name).is_file(), f"Artefato oficial ausente: {name}")
+    base_graph, _ = read_graph(original / "graph.json")
+    clean = temp / "clean"
+    subprocess.run(["git", "clone", "--quiet", "--local", "--no-hardlinks", "--no-checkout",
+                    str(repository), str(clean)], check=True)
+    head = git(repository, "rev-parse", "HEAD").decode().strip()
+    git(clean, "checkout", "--quiet", "--detach", head)
+    graph_commit = git(clean, "rev-parse", "--verify", f"{base_graph['built_at_commit']}^{{commit}}").decode().strip()
+    changed = set(git(clean, "diff", "--name-only", "-z", "--no-renames", graph_commit, head)
+                  .decode("utf-8").rstrip("\0").split("\0")) - {""}
+
+    home = temp / "home"
+    home.mkdir()
+    env = {"HOME": str(home), "PATH": os.environ["PATH"], "LANG": "C.UTF-8",
+           "GIT_CONFIG_NOSYSTEM": "1", "PYTHONNOUSERSITE": "1"}
+    cli_version = version("graphifyy")
+    require(cli_version == "0.9.126", f"Versão inesperada: {cli_version}")
+    summary.extend([
+        f"- Graphify: `{cli_version}`. Revisão original do grafo: `{graph_commit}`.",
+        f"- Revisão em teste: `{head}`.",
+        "- Graphify executado com rede isolada, diretório pessoal vazio e ambiente sem credenciais de API.",
+        "- O cenário limpo parte apenas dos arquivos versionados. O cenário controlado reutiliza "
+        "o estado da primeira execução; os tempos incluem cargas diferentes e não isolam o efeito do cache.",
+    ])
+    help_result = subprocess.run(["graphify", "update", "--help"], cwd=temp, env=env,
+                                 capture_output=True, text=True, timeout=30)
+    (results / "update-help.log").write_text(help_result.stdout + help_result.stderr, encoding="utf-8")
+    require(help_result.returncode == 0 and "update" in help_result.stdout.lower(),
+            "O CLI não confirmou suporte ao subcomando update. Consulte update-help.log.")
+
+    for scenario in ("clean", "controlled"):
+        summary.extend(["", f"## Cenário {scenario}"])
+        output = results / scenario
+        try:
+            if scenario == "controlled":
+                require((results / "clean" / "comparison.json").is_file(),
+                        "O cenário limpo não gerou uma base validável.")
+                worktree = clean
+                fixture = worktree / FIXTURE
+                with fixture.open("x", encoding="utf-8") as stream:
+                    stream.write("def graphify_validation_target():\n    return 42\n\n"
+                                 "def graphify_validation_caller():\n    return graphify_validation_target()\n")
+                baseline = results / "clean" / "graph.json"
+                sources = set()
+            else:
+                worktree, baseline, sources = clean, original / "graph.json", changed
+            # Remove derived presentation files in the copy so artifacts are fresh
+            # if this version of Graphify emits them.
+            for name in EXPORTS[1:]:
+                (worktree / "graphify-out" / name).unlink(missing_ok=True)
+            run_update(worktree, output, env, summary)
+            graph = compare(baseline, output / "graph.json", sources, output / "comparison.json",
+                            summary, failures)
+            summary.append(f"- Diff detalhado: `{scenario}/comparison.json`.")
+            summary.append("- Exportações produzidas: " + ", ".join(
+                name for name in EXPORTS if (output / name).is_file()) + ".")
+            require((output / "GRAPH_REPORT.md").is_file(), "O Graphify não gerou GRAPH_REPORT.md.")
+            if scenario == "controlled":
+                symbols = {
+                    node["label"].removesuffix("()"): node["id"] for node in graph["nodes"].values()
+                    if node.get("source_file") == FIXTURE
+                }
+                names = ("graphify_validation_caller", "graphify_validation_target")
+                require(all(name in symbols for name in names), "O fixture não apareceu no grafo atualizado.")
+                caller, target = (symbols[name] for name in names)
+                require(any(edge["relation"] == "calls" and {edge["source"], edge["target"]} == {caller, target}
+                            for edge in graph["links"].values()), "A chamada do fixture não apareceu no grafo.")
+                summary.append("- O fixture gerou os dois símbolos e a relação de chamada esperada.")
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            failures.append(f"{scenario}: {error}")
+
+
+def main():
+    results = Path(sys.argv[1]).resolve()
+    results.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    summary = ["# Validação do Graphify", ""]
+    failures = []
+    try:
+        with tempfile.TemporaryDirectory(prefix="smartbird-graphify-") as directory:
+            validate(Path.cwd(), results, Path(directory), summary, failures)
+    except Exception as error:
+        failures.append(f"{type(error).__name__}: {error}")
+    finally:
+        summary.extend(["", f"Tempo total da validação: {time.monotonic() - started:.2f} s.", ""])
+        if failures:
+            summary.extend(["## Falhas", "", *(f"- {failure}" for failure in failures)])
+        else:
+            summary.append("Validação concluída. Revise a semântica associada a fontes alteradas antes de publicar.")
+        report = "\n".join(summary) + "\n"
+        (results / "comparison.md").write_text(report, encoding="utf-8")
+        print(report, flush=True)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,50 @@
+name: Graphify — Validation Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RESULTS: ${{ runner.temp }}/graphify-validation
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install and verify Graphify
+        run: |
+          python -m pip install 'graphifyy==0.9.126'
+          python -c 'from importlib.metadata import version; v = version("graphifyy"); print(v); assert v == "0.9.126", v'
+
+      - name: Run validation without network access
+        run: |
+          mkdir -p "$RESULTS"
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
+            env -i PATH="$PATH" LANG=C.UTF-8 \
+            "$(command -v python)" .github/scripts/validate_graphify.py "$RESULTS"
+
+      - name: Show validation summary
+        if: always()
+        run: |
+          if [ -f "$RESULTS/comparison.md" ]; then
+            cat "$RESULTS/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload validation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: graphify-validation
+          path: ${{ env.RESULTS }}
+          if-no-files-found: error
