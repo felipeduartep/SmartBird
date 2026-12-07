@@ -55,9 +55,9 @@ A opção `--repo` permite indicar a raiz ou um subdiretório de outro checkout.
 - Uma evidência aponta para caminho relativo e linha ou intervalo. No intermediário nativo, o blob é obtido no mapa de entradas. Para B e C, vincular também a regra ou afirmação e uma âncora verificável quando a validade depender do trecho. Ausência de declaração local pode ser registrada como referência a entidade externa.
 - Uma proveniência inválida, um endpoint removido ou uma âncora que deixou de existir exige revalidação. Uma renomeação comprovada ou uma âncora única pode atualizar a referência. Em C, a edição de texto que pode mudar o significado abre revisão. Remoções e substituições devem deixar a justificativa no relatório.
 
-### Composição e exportação futuras
+### Composição e exportação
 
-O compositor receberá o intermediário A, aplicará as operações B com seus IDs e evidências e incorporará as afirmações C reconciliadas para a revisão. A saída canônica precisa conservar múltiplos tipos por par dirigido. Se uma visualização usar um grafo simples, a projeção deve preservar papéis e ocorrências como metadados e ser verificada contra a saída canônica. A etapa de exportação produzirá os três artefatos a partir do mesmo candidato validado.
+O compositor recebe A, aplica as operações B com seus IDs e evidências e incorpora apenas `confirmed_ids` de C para a revisão. Cada relação canônica tem identidade `(origem, tipo, destino)`. Provas de várias ocorrências ficam agregadas sem apagar a proveniência. Os três artefatos são exportados a partir do mesmo candidato validado.
 
 Antes de publicar, validar referências e evidências, símbolos dos dois sketches, relações direcionadas, autorrelações, remoções justificadas e estabilidade de duas execuções. A referência de `9c597b4` é **557 nós e 1.140 relações na projeção**, usada para diagnóstico.
 
@@ -120,3 +120,35 @@ A localização exata tem precedência sobre similaridade. Com blob alterado, a 
 Das 213 lacunas históricas da Fase 2, 152 pedem trabalho estrutural adicional, 32 têm uma representação alternativa no mesmo ponto de chamada e 29 correspondem a diferenças de identidade em dependências Python. Das 343 ocorrências em revisão, 147 têm um candidato estrutural para investigação e 196 foram classificadas como limites aceitáveis das regras atuais. A categoria de limite indica retenção da dúvida. Ela não autoriza confirmar um destino por nome.
 
 Em `35c79b2`, com a política normal, a saída bruta incluiu 568 nós e 1.274 relações. Em uma cópia descartável da mesma revisão, retirar somente os cinco arquivos acrescentados pela Fase 1 reduziu a saída a 528 nós e 1.164 relações. A projeção caiu de 601/1.249 para 557/1.140. Essa diferença mede o código e a documentação rastreados da automação, sem contar a Fase 2 que no checkout da investigação ainda estava na árvore de trabalho. Recomenda-se manter o corpus atual para diagnóstico e oferecer uma projeção de domínio separada, com inventário de cobertura próprio, antes de decidir sobre exclusões para publicação.
+
+## Fase 4
+
+O inventário permanente fica em `tools/graphify/data/semantic.json`. Ele contém as afirmações e evidências originadas da base oficial `373b85c` e os estados verificados na Fase 3. O arquivo usa uma entrada por linha nas coleções principais para facilitar a revisão pelo Git. O diretório `tools/graphify/data/` fica fora do corpus estrutural pela seleção de blobs e pela regra de `.graphifyignore` usada pelo CLI do Graphify. Os relatórios e a versão reconciliada de cada execução ficam no diretório de saída, fora do checkout. Promova um inventário reconciliado a base persistente somente após a revisão das mudanças e dos estados.
+
+Execute com o ambiente fixado nas fases anteriores. O argumento `--revision` deve nomear a revisão das fontes no Git. O valor abaixo reproduz a validação desta fase; o motor e o inventário são lidos do checkout que executa o comando.
+
+```powershell
+$dest = Join-Path $env:TEMP ('smartbird-candidate-' + [guid]::NewGuid().ToString('N'))
+python -B tools/graphify/candidate_graphify.py --revision 215cb4b --output $dest
+python -B -m unittest discover -s tools/graphify -v
+```
+
+No Linux, use um caminho novo, como `$(mktemp -d)/candidate`, como argumento de `--output`. A opção `--semantic` seleciona outro inventário aprovado. O código `0` indica candidato aprovado pelas barreiras locais, o código `1` registra falha de execução ou validação, e o código `2` indica erro na chamada.
+
+### Escopo e regras adicionais
+
+Nós de arquivos representam recursos rastreados, com prova do blob inteiro quando apropriado. A análise literal verifica caminhos de Markdown e atributos HTML `href` e `src`. Links para código com fragmento de linha exigem intervalo válido. A análise de HTML trata recursos locais e a de Markdown ignora blocos de código cercados. Fragmentos arbitrários, referências dinâmicas e resolução de recursos na Web ficam fora desta regra.
+
+As regras de hardware identificam declarações Tree-sitter de constantes inteiras `constexpr`, em cabeçalhos dedicados ao hardware ou usadas como primeiro argumento de uma API reconhecida de pinos. A classificação como pino exige declaração única alcançável pelo grafo de includes locais e evidência no ponto de uso. As outras declarações dos cabeçalhos dedicados ficam como constantes. Essa prova descreve o código, sem inferir montagem física.
+
+O JSON inclui `scope` em cada nó, com firmware, Web, documentação, infraestrutura, testes, dependências externas e conhecimento conceitual. A função `projection()` calcula recortes induzidos para diagnóstico. A interface HTML filtra pelos mesmos escopos por meio do seletor de comunidades. Há um só grafo canônico.
+
+### Barreiras e arquivos gerados
+
+O motor valida o vínculo entre as três camadas, fontes e intervalos pelo blob do Git, identidades, direção, referências, membros de hiperarestas e pontos de entrada dos sketches. Supressões exigem evidência no mesmo local e uma substituição rastreável à ocorrência nativa. Autorrelações exigem prova de recursão. Ausências injustificadas de fatos anteriormente confirmados ou de hiperarestas válidas bloqueiam a execução. Ambiguidades estruturais ficam em `structural-review.json`. O relatório faz verificações de caminhos absolutos e de padrões reconhecíveis de credenciais; a triagem por padrões complementa a revisão dos dados.
+
+Uma execução local faz duas extrações completas independentes e compara os três artefatos, a reconciliação e a comparação histórica antes de disponibilizar o candidato. Tempos e logs de processo ficam fora desse conteúdo determinístico. A verificação confere o SHA-256 dos artefatos oficiais antes e depois e compara seu conteúdo com os blobs aprovados usando normalização de LF/CRLF.
+
+- `graph.json` é o multigrafo dirigido canônico, com chave de aresta igual ao tipo da relação. Consolida ocorrências e conserva a camada e o identificador de origem de cada contribuição. O comando executa `graphify query` e `graphify path` contra esse arquivo.
+- `graph.html` usa o exportador Canvas autônomo do Graphify. O validador decodifica o payload e compara direção, tipos, paralelismo e membros das hiperarestas com o JSON. Linhas paralelas podem se sobrepor no desenho. O detalhamento de evidências fica no arquivo canônico.
+- `GRAPH_REPORT.md` apresenta os recortes e o estado das hiperarestas. `validation.json`, `historical-comparison.json`, `semantic-review.json` e `structural-review.json` registram as decisões e as lacunas individualmente. `semantic-reconciled.json` é a proposta de inventário seguinte.

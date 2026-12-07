@@ -1,0 +1,206 @@
+"""Build and validate a SmartBird graph candidate in an isolated output directory."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+from compose_graphify import compose
+from enrich_graphify import enrich_revision
+from export_candidate import export, historical_comparison, metrics
+from reconcile_semantics import reconcile
+from semantic_store import GitSources, sha
+from update_graphify import extract_revision, git, write_json
+
+
+TOOLS = Path(__file__).resolve().parent
+ARTIFACTS = ("graph.json", "graph.html", "GRAPH_REPORT.md")
+
+
+def read_json(path):
+    return json.loads(path.read_bytes())
+
+
+def resolve_revision(repository, revision):
+    return git(repository, "rev-parse", "--verify", "--end-of-options",
+               f"{revision}^{{commit}}").decode("ascii").strip()
+
+
+def official_files(repository):
+    return {name: (repository / "graphify-out" / name).read_bytes() for name in ARTIFACTS}
+
+
+def git_history(repository, published, official, validation):
+    historical = {}
+    for name, data in official.items():
+        historical[name] = git(repository, "cat-file", "blob", f"{published}:graphify-out/{name}")
+        if data.replace(b"\r\n", b"\n") != historical[name].replace(b"\r\n", b"\n"):
+            validation["errors"].append({"code": "official_baseline_mismatch", "item": name})
+    return historical
+
+
+def isolated_env(home):
+    home.mkdir()
+    env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR") if key in os.environ}
+    env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home), TMP=str(home), TEMP=str(home),
+               PYTHONUTF8="1", PYTHONHASHSEED="0")
+    return env
+
+
+def verify_query(directory, graph, env):
+    graph_file = directory / "graphify-out" / "graph.json"
+    nodes = {node["id"]: node for node in graph["nodes"]}
+    cross_sketch = [edge for edge in graph["links"] if edge["relation"] == "calls"
+                    and nodes[edge["source"]].get("source_file", "").endswith(".ino")
+                    and nodes[edge["target"]].get("source_file", "").endswith((".cpp", ".cc", ".cxx"))]
+    if not cross_sketch:
+        return [{"operation": "path", "exit_code": None, "ok": False,
+                 "diagnostic": "Nenhuma chamada verificável de sketch a outra unidade de compilação."}]
+    sample = cross_sketch[0]
+    source, target = nodes[sample["source"]], nodes[sample["target"]]
+    name = target["label"].removesuffix("()")
+    commands = [
+        (["query", name, "--seed", target["id"], "--budget", "900", "--graph", str(graph_file)],
+         ("Graph:", name)),
+        (["path", source["id"], target["id"]], (name, "calls")),
+    ]
+    checks = []
+    for args, expected in commands:
+        response = subprocess.run([sys.executable, "-B", "-s", "-m", "graphify", *args], cwd=directory,
+                                  env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        ok = response.returncode == 0 and all(token in response.stdout for token in expected)
+        if args[0] == "query":
+            ok = ok and f"({len(graph['nodes'])} nodes)" in response.stdout
+        checks.append({"operation": args[0], "exit_code": response.returncode, "ok": ok,
+                       **({"diagnostic": (response.stdout + response.stderr).replace(str(directory), ".")}
+                          if not ok else {})})
+    return checks
+
+
+def pass_candidate(repository, revision, stage, baseline, history):
+    work = stage / "native"
+    work.mkdir(parents=True)
+    if extract_revision(repository, revision, work):
+        return {"errors": [{"code": "native_extraction_failed", "item": read_json(work / "run.json")}],
+                "warnings": []}, None, None, None
+    native_bytes = (work / "native.json").read_bytes()
+    native = json.loads(native_bytes)
+    env = isolated_env(stage / "home")
+    sources = GitSources(repository)
+    if native["revision"] != revision or native["input_blobs"] != sources.corpus(revision):
+        return {"errors": [{"code": "native_snapshot_mismatch", "item": revision}], "warnings": []}, None, None, None
+
+    @lru_cache(maxsize=None)
+    def read_blob(blob):
+        return git(repository, "cat-file", "blob", blob)
+
+    enrichment = enrich_revision(native, read_blob)
+    enrichment["native_sha256"] = sha(native_bytes)
+    b_path = stage / "enrichment.json"
+    write_json(b_path, enrichment)
+    store, review = reconcile(sources, baseline, native, enrichment)
+    review["input_sha256"] = {"native": sha(native_bytes), "enrichment": sha(b_path.read_bytes())}
+    graph, validation = compose(native, sha(native_bytes), enrichment, store, review, baseline, read_blob)
+    validation["structural_review_count"] = len(enrichment["review"])
+    write_json(stage / "structural-review.json", enrichment["review"])
+    if validation["errors"]:
+        return validation, graph, store, review
+    try:
+        comparison = historical_comparison(graph, history, review, validation)
+        export(stage / "graphify-out", graph, comparison)
+        validation["graphify_queries"] = verify_query(stage, graph, env)
+        for check in validation["graphify_queries"]:
+            if not check["ok"]:
+                validation["errors"].append({"code": "graphify_query_failed", "item": check["operation"]})
+        write_json(stage / "comparison.json", comparison)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        validation["errors"].append({"code": "export_validation_failed", "item": str(error)})
+    return validation, graph, store, review
+
+
+def run(repository, revision, output, semantic):
+    validation = {"revision": revision, "errors": [], "warnings": []}
+    original = official_files(repository)
+    baseline = read_json(semantic)
+    baseline_ref = resolve_revision(repository, baseline["baseline"]["artifact_revision"])
+    historical = git_history(repository, baseline_ref, original, validation)
+    if sha(historical["graph.json"]) != baseline["baseline"]["graph_sha256"]:
+        validation["errors"].append({"code": "semantic_baseline_digest_mismatch", "item": baseline_ref})
+    history = json.loads(historical["graph.json"])
+    if baseline.get("layer") != "semantic" or baseline.get("schema_version") != 1:
+        validation["errors"].append({"code": "invalid_semantic_baseline", "item": baseline_ref})
+    with tempfile.TemporaryDirectory(prefix=".candidate-", dir=output) as directory:
+        work = Path(directory).resolve()
+        if not validation["errors"]:
+            first = work / "first"
+            validation_pass, graph, store, review = pass_candidate(repository, revision, first, baseline, history)
+            validation.update(validation_pass)
+            if review is not None:
+                write_json(output / "semantic-review.json", review)
+            if (first / "structural-review.json").is_file():
+                shutil.copyfile(first / "structural-review.json", output / "structural-review.json")
+            if not validation["errors"]:
+                second = work / "second"
+                check, _, store_again, review_again = pass_candidate(repository, revision, second, baseline, history)
+                if check["errors"]:
+                    validation["errors"].extend(check["errors"])
+                else:
+                    first_hash = {n: sha((first / "graphify-out" / n).read_bytes()) for n in ARTIFACTS}
+                    second_hash = {n: sha((second / "graphify-out" / n).read_bytes()) for n in ARTIFACTS}
+                    consistent = (first_hash == second_hash and store == store_again and review == review_again
+                                  and (first / "comparison.json").read_bytes() ==
+                                  (second / "comparison.json").read_bytes())
+                    validation["reproducibility"] = {"identical": consistent, "first": first_hash,
+                                                     "second": second_hash}
+                    if not consistent:
+                        validation["errors"].append({"code": "non_reproducible_candidate", "item": revision})
+            if graph is not None:
+                validation["metrics"] = metrics(graph)
+        after = official_files(repository)
+        validation["official_hashes"] = {name: {"before": sha(original[name]), "after": sha(after[name])}
+                                         for name in ARTIFACTS}
+        if after != original:
+            validation["errors"].append({"code": "official_files_changed", "item": revision})
+        if not validation["errors"]:
+            for name in ARTIFACTS:
+                shutil.copyfile(first / "graphify-out" / name, output / name)
+            shutil.copyfile(first / "comparison.json", output / "historical-comparison.json")
+            write_json(output / "semantic-reconciled.json", store)
+    validation["status"] = "passed" if not validation["errors"] else "failed"
+    write_json(output / "validation.json", validation)
+    return 0 if validation["status"] == "passed" else 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=TOOLS.parents[1])
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--semantic", type=Path, default=TOOLS / "data" / "semantic.json")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        repository = Path(git(args.repo, "rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve()
+        revision = resolve_revision(repository, args.revision)
+        output = args.output.resolve()
+        if output.is_relative_to(repository):
+            parser.error("--output precisa ficar fora do checkout.")
+        output.mkdir()
+    except (OSError, subprocess.CalledProcessError) as error:
+        parser.error(str(error))
+    try:
+        result = run(repository, revision, output, args.semantic.resolve())
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        write_json(output / "validation.json", {"status": "failed", "revision": revision,
+                                               "errors": [{"code": "pipeline_failed", "item": str(error)}]})
+        result = 1
+    print(output / "validation.json", file=sys.stderr if result else sys.stdout)
+    return result
+
+
+if __name__ == "__main__":
+    sys.exit(main())

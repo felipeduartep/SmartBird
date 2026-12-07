@@ -122,7 +122,7 @@ class Enrichment:
                 "enriched_self_loops": sum(src == dst for src, _, dst in remaining | added)}
 
 
-def enrich(native, sources):
+def enrich(native, sources, artifacts=None):
     from enrich_cpp import enrich_cpp
     from enrich_js import enrich_js
 
@@ -132,9 +132,24 @@ def enrich(native, sources):
                    if Path(path).suffix in {".ino", ".h", ".hpp", ".cpp", ".cc", ".cxx"}}
     enrich_js(layer, js_sources)
     enrich_cpp(layer, cpp_sources)
+    if artifacts is not None:
+        from enrich_repository import enrich_repository
+        enrich_repository(layer, {**sources, **artifacts}, cpp_sources)
     return {"schema_version": 1, "layer": "deterministic_enrichment", "rule_version": 1,
             "revision": native["revision"], "operations": [layer.operations[k] for k in sorted(layer.operations)],
             "review": [layer.review[k] for k in sorted(layer.review)], "metrics": layer.metrics()}
+
+
+def enrich_revision(native, read_blob):
+    blobs = native["input_blobs"]
+    sources = {path: read_blob(blobs[path]) for path in native["extract_targets"]
+               if path in blobs and Path(path).suffix in
+               {".js", ".mjs", ".cjs", ".ino", ".h", ".hpp", ".cpp", ".cc", ".cxx"}}
+    artifacts = {path: read_blob(blob) for path, blob in blobs.items()
+                 if path not in sources and (Path(path).suffix in
+                     {".html", ".md", ".svg", ".jpg", ".jpeg", ".png", ".css", ".json", ".py"}
+                     or path in {".gitignore", ".graphifyrc", ".graphifyignore"})}
+    return enrich(native, sources, artifacts)
 
 
 def main():
@@ -159,10 +174,7 @@ def main():
             raise ValueError("Os blobs registrados em native.json divergem da revisão Git.")
         from native_extract import verify_environment
         verify_environment()
-        sources = {path: git(root, "cat-file", "blob", blobs[path]) for path in native["extract_targets"]
-                   if path in blobs and Path(path).suffix in
-                   {".js", ".mjs", ".cjs", ".ino", ".h", ".hpp", ".cpp", ".cc", ".cxx"}}
-        result = enrich(native, sources)
+        result = enrich_revision(native, lambda blob: git(root, "cat-file", "blob", blob))
         result["native_sha256"] = hashlib.sha256(raw).hexdigest()
         # Exclusive open also prevents a concurrent invocation from overwriting a result.
         with output.open("x", encoding="utf-8", newline="\n") as stream:
