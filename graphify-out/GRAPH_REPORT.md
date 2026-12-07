@@ -1,166 +1,183 @@
-# Graph Report - SmartBird  (2026-11-27)
+# Graph Report - SmartBird  (2026-12-06)
 
 ## Corpus Check
-- Corpus is ~46,872 words - fits in a single context window. You may not need a graph.
+- Corpus is ~49,360 words - fits in a single context window. You may not need a graph.
 
 ## Summary
-- 502 nodes · 940 edges · 20 communities (18 shown, 2 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 66 edges (avg confidence: 0.86)
-- Token cost: unavailable for the six Codex extraction chunks. Structural extraction used 0 model tokens.
+- 623 nodes · 1501 edges · 23 communities (22 shown, 1 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 56 edges (avg confidence: 0.85)
+- Extração semântica local pelo agente. Contagem de tokens não disponibilizada.
+
+## Graph Freshness
+- Built from commit: `ab1da263`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Dashboard Interactions
-- System Architecture and Protocol
-- Device Interface and State
-- Feeding and Hydration Control
-- Arduino Setup and Configuration
-- EEPROM Configuration Persistence
-- Schedule and Execution Tracking
-- JSON Protocol Handlers
-- ESP8266 Serial Bridge
-- Web Dashboard and Documentation
-- Hydration State Model
-- Feeding State Model
-- Shared Web Logo
-- Local Menu Modes
-- Button State Tracking
-- LCD Screen Views
-- Dashboard Logo Artwork
-- Canary Photo
-- Hydration Configuration Status
+- Painel web · 0
+- Estado_SB / arduino-mega · 1
+- documento-mestre / Landing page · 2
+- Protocolo / protocolo-comunicacao · 3
+- Ponte ESP8266 / esp8266 · 4
+- Persistencia / arduino-mega · 5
+- Estado_SB / Tempo · 6
+- Validador Graphify · 7
+- Workflow experimental / README · 8
+- Estado_SB / Interface · 9
+- Interface / Hardware_SB · 10
+- Estado_SB · 11
+- Alimentacao / Hardware_SB · 12
+- Estado_SB · 13
+- Estado_SB · 14
+- Interface · 15
+- Interface · 16
+- Interface · 17
+- Interface · 18
+- Interface · 19
+- Estado_SB · 20
+- Interface · 21
 
 ## God Nodes (most connected - your core abstractions)
-1. `DadosSistema` - 64 edges
-2. `ConfiguracoesPersistidas` - 21 edges
-3. `processarMensagem()` - 20 edges
-4. `render()` - 19 edges
-5. `AgendaDiaria` - 18 edges
-6. `inicializarControle()` - 15 edges
-7. `send()` - 13 edges
-8. `salvarDadosPersistidos()` - 12 edges
-9. `obterDataHora()` - 11 edges
-10. `mount()` - 11 edges
+1. `DadosSistema` - 65 edges
+2. `processarMensagem()` - 32 edges
+3. `render()` - 23 edges
+4. `ConfiguracoesPersistidas` - 21 edges
+5. `render()` - 19 edges
+6. `send()` - 18 edges
+7. `AgendaDiaria` - 18 edges
+8. `inicializarControle()` - 17 edges
+9. `mount()` - 17 edges
+10. `validate()` - 16 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `SmartBird — Protocolo de Comunicação v0.2.3` --conceptually_related_to--> `processarMensagem()`  [INFERRED]
-  documentação/protocolo_comunicacao_v1.md → Sistema_SmartBird_Arduino/Protocolo.cpp
-- `Sincronização do RTC em horário local via sync_time` --conceptually_related_to--> `parseDateTimeLocal()`  [INFERRED]
-  Sistema_SmartBird_Arduino/README.md → Sistema_SmartBird_Arduino/Protocolo.cpp
-- `feed_manual` --conceptually_related_to--> `feedingSafetyError()`  [INFERRED]
-  documentação/protocolo_comunicacao_v1.md → Sistema_Web/app.js
-- `Ponte ESP32 descrita no README principal` --semantically_similar_to--> `Ponte ESP8266 em UART Serial1 a 9600 baud`  [INFERRED] [semantically similar]
-  README.md → Sistema_SmartBird_Arduino/README.md
-- `Broker HiveMQ Cloud descrito no README principal` --semantically_similar_to--> `Acesso ao broker EMQX por MQTT sobre WSS`  [INFERRED] [semantically similar]
-  README.md → Sistema_Web/index.html
+- `processarMensagem()` --dispatches--> `ack_cleaning`  [EXTRACTED]
+  firmware/arduino-mega/Protocolo.cpp → docs/protocolo-comunicacao.md
+- `processarMensagem()` --dispatches--> `feed_manual`  [EXTRACTED]
+  firmware/arduino-mega/Protocolo.cpp → docs/protocolo-comunicacao.md
+- `processarMensagem()` --dispatches--> `get_schedule`  [EXTRACTED]
+  firmware/arduino-mega/Protocolo.cpp → docs/protocolo-comunicacao.md
+- `processarMensagem()` --dispatches--> `get_status`  [EXTRACTED]
+  firmware/arduino-mega/Protocolo.cpp → docs/protocolo-comunicacao.md
+- `processarMensagem()` --dispatches--> `get_system_info`  [EXTRACTED]
+  firmware/arduino-mega/Protocolo.cpp → docs/protocolo-comunicacao.md
 
 ## Import Cycles
-- None detected.
+- 1-file cycle: `tools/graphify/validate_graphify.py -> tools/graphify/validate_graphify.py`
 
 ## Hyperedges (group relationships)
-- **get_schedule da Web à fila de ACK e response** — documentação_documento_mestre_smartbird2_0_painel_web, documentação_documentacao_esp8266_emqx, documentação_documentacao_esp8266_encaminhamento_de_comandos_mqtt, documentação_documento_mestre_smartbird2_0_arduino_mega_2560, documentação_documentacao_esp8266_fila_circular, documentação_protocolo_comunicacao_v1_catalogo_de_agenda [EXTRACTED 1.00]
-- **Intertravamento da bomba com reservatório e boia do bebedouro** — documentação_protocolo_comunicacao_v1_water_manual, documentação_documento_mestre_smartbird2_0_modulo_de_hidratacao, documentação_documento_mestre_smartbird2_0_reservatorios_de_origem, documentação_protocolo_comunicacao_v1_estado_binario_do_bebedouro [EXTRACTED 1.00]
-- **Diagnóstico de bancada no painel web** — sistema_web_index_simulador_arduino, sistema_web_index_comando_json_manual, sistema_web_index_painel_da_gaiola [EXTRACTED 1.00]
+- **Diagnóstico no painel: terminal, simulador e envio manual** — smartbird_manual, file_apps_web_index_html, apps_web_app, fact_simulador_do_painel_mantém_equipamento_separado_em_memória_e_substitui_transporte_de_comandos [EXTRACTED 1.00]
+- **Percurso de comando, ACK e resposta** — smartbird_web, smartbird_broker, smartbird_esp, smartbird_mega [EXTRACTED 1.00]
+- **Reposição por boia com reserva de origem e relé** — firmware_arduino_mega_hidratacao_cpp_firmware_arduino_mega_hidratacao, megapin_sensor_boia_agua, megapin_rele_bomba_agua, firmware_arduino_mega_reservatorios_cpp_firmware_arduino_mega_reservatorios [EXTRACTED 1.00]
 
-## Communities (20 total, 2 thin omitted)
+## Communities (23 total, 1 thin omitted)
 
-### Community 0 - "Dashboard Interactions"
+### Community 0 - "Painel web · 0"
+Cohesion: 0.07
+Nodes (91): active(), activeAlert(), actuatorIdle(), after(), apply(), available(), buttonText(), canActuate() (+83 more)
+
+### Community 1 - "Estado_SB / arduino-mega · 1"
 Cohesion: 0.05
-Nodes (68): feed_manual, active(), activeAlert(), after(), apply(), available(), buttonText(), canActuate() (+60 more)
+Nodes (52): Arduino.h, math.h, Stream, loop(), setup(), houveOverflowComunicacao(), inicializarComunicacao(), portaComunicacao() (+44 more)
 
-### Community 1 - "System Architecture and Protocol"
+### Community 2 - "documento-mestre / Landing page · 2"
 Cohesion: 0.06
-Nodes (43): Broker EMQX, Encaminhamento de comandos MQTT à UART, ESP8266 como ponte MQTT/UART, Gerenciamento Wi-Fi do ESP8266, Guia do firmware SmartBird ESP8266 v2.4, Priorização da recepção UART, Publicação MQTT da fila, Reconexão MQTT do ESP8266 (+35 more)
+Nodes (7): Broker MQTT EMQX, ESP8266 NodeMCU, Landing page, Comando JSON manual, Arduino Mega 2560, RTC I²C · modelo físico a confirmar, Painel de controle web
 
-### Community 2 - "Device Interface and State"
-Cohesion: 0.09
-Nodes (42): DadosSistema, agendaAlimentacao, agendaHidratacao, alimentacao, conectividadeRecebida, configuracaoAlimentacao, configuracaoHidratacao, configuracaoManutencao (+34 more)
-
-### Community 3 - "Feeding and Hydration Control"
-Cohesion: 0.07
-Nodes (32): atualizarAlimentacao(), calibrarBalanca(), cancelarAlimentacao(), fecharComporta(), inicializarAlimentacao(), enviarMensagem(), houveOverflowComunicacao(), inicializarComunicacao() (+24 more)
-
-### Community 4 - "Arduino Setup and Configuration"
-Cohesion: 0.07
-Nodes (28): ConfiguracaoHidratacao, tempoMaximoBombaMs, ConfiguracaoManutencao, intervaloLimpezaSegundos, ConfiguracaoReservatorio, distanciaNivelCheioCm, distanciaNivelVazioCm, nivelMinimoPercentual (+20 more)
-
-### Community 5 - "EEPROM Configuration Persistence"
-Cohesion: 0.07
-Nodes (40): aplicarSnapshot(), calcularCRC32(), carregarDadosPersistidos(), ConfiguracoesPersistidas, agendaAlimentacao, agendaHidratacao, aguaDistanciaCheioCm, aguaDistanciaVazioCm (+32 more)
-
-### Community 6 - "Schedule and Execution Tracking"
-Cohesion: 0.07
-Nodes (38): iniciarAlimentacao(), concluirAgendamento(), processarAgendamentos(), AgendaDiaria, horarios, quantidadeHorarios, EstadoExecucao, AGUARDANDO (+30 more)
-
-### Community 7 - "JSON Protocol Handlers"
-Cohesion: 0.17
-Nodes (21): adicionarAgenda(), adicionarRecipientes(), adicionarReservatorio(), anoBissexto(), diasNoMes(), enviarAck(), enviarDocumento(), enviarErro() (+13 more)
-
-### Community 8 - "ESP8266 Serial Bridge"
-Cohesion: 0.13
-Nodes (20): bufferUART · montagem de uma linha, Recepção e reenquadramento UART, Verificação estrutural com jsonIntegro(), adicionarNaFila(), enviarEstadoConectividade(), gerenciarWiFi(), jsonIntegro(), lerDadosDoMega() (+12 more)
-
-### Community 9 - "Web Dashboard and Documentation"
+### Community 3 - "Protocolo / protocolo-comunicacao · 3"
 Cohesion: 0.10
-Nodes (14): Demonstração de alimentação programada, Demonstração de avisos de manutenção, Demonstração de hidratação automática, Broker HiveMQ Cloud descrito no README principal, Ponte ESP32 descrita no README principal, SmartBird (projeto acadêmico), Ponte ESP8266 em UART Serial1 a 9600 baud, Agenda diária de até quatro horários por módulo (+6 more)
+Nodes (37): stdlib.h, JsonDocument, JsonObject, JsonVariantConst, adicionarAgenda(), adicionarRecipientes(), adicionarReservatorio(), anoBissexto() (+29 more)
 
-### Community 10 - "Hydration State Model"
+### Community 4 - "Ponte ESP8266 / esp8266 · 4"
+Cohesion: 0.07
+Nodes (36): ArduinoJson.h, ESP8266WiFi.h, PubSubClient.h, SoftwareSerial.h, string.h, WiFiClientSecure.h, byte, adicionarNaFila() (+28 more)
+
+### Community 5 - "Persistencia / arduino-mega · 5"
+Cohesion: 0.07
+Nodes (42): EEPROM.h, stddef.h, aplicarSnapshot(), calcularCRC32(), carregarDadosPersistidos(), ConfiguracoesPersistidas, agendaAlimentacao, agendaHidratacao (+34 more)
+
+### Community 6 - "Estado_SB / Tempo · 6"
+Cohesion: 0.08
+Nodes (42): Adafruit_I2CDevice.h, DateTime, concluirAgendamento(), processarAgendamentos(), AgendaDiaria, horarios, quantidadeHorarios, EstadoExecucao (+34 more)
+
+### Community 7 - "Validador Graphify · 7"
+Cohesion: 0.16
+Nodes (29): collections, importlib_metadata, json, os, pathlib, re, shutil, subprocess (+21 more)
+
+### Community 8 - "Workflow experimental / README · 8"
+Cohesion: 0.08
+Nodes (21): jobs, validate, name, on, workflow_dispatch, permissions, contents, if (+13 more)
+
+### Community 9 - "Estado_SB / Interface · 9"
+Cohesion: 0.11
+Nodes (21): DadosSistema, agendaAlimentacao, agendaHidratacao, alimentacao, conectividadeRecebida, configuracaoAlimentacao, configuracaoHidratacao, configuracaoManutencao (+13 more)
+
+### Community 10 - "Interface / Hardware_SB · 10"
+Cohesion: 0.16
+Nodes (17): LiquidCrystal_I2C.h, RTClib.h, stdio.h, Wire.h, atualizarBuzzer(), atualizarInterface(), inicializarInterface(), lerBotao() (+9 more)
+
+### Community 11 - "Estado_SB · 11"
 Cohesion: 0.13
 Nodes (15): DadosHidratacao, bombaLigada, estado, estadoRecipiente, ultimaExecucaoMs, EstadoHidratacao, ABASTECENDO, AGUARDANDO (+7 more)
 
-### Community 11 - "Feeding State Model"
+### Community 12 - "Alimentacao / Hardware_SB · 12"
+Cohesion: 0.23
+Nodes (12): HX711.h, Servo.h, atualizarAlimentacao(), calibrarBalanca(), cancelarAlimentacao(), fecharComporta(), inicializarAlimentacao(), iniciarAlimentacao() (+4 more)
+
+### Community 13 - "Estado_SB · 13"
 Cohesion: 0.17
 Nodes (12): DadosAlimentacao, comportaAberta, estado, leituraValida, pesoAtualGramas, ultimaExecucaoMs, EstadoAlimentacao, AGUARDANDO (+4 more)
 
-### Community 12 - "Shared Web Logo"
+### Community 14 - "Estado_SB · 14"
 Cohesion: 0.18
-Nodes (11): Cream Background, Three-Lobed Green Crest, Stylized Green Parrot, Rounded Green Wing, Curved Orange Beak, Circular Orange Eye, SmartBird Logo, Pale beige background (+3 more)
+Nodes (10): DadosManutencao, alertaAtivo, limpezaPendente, limpezaRegistrada, ultimaLimpezaEpoch, EstadoSistema, ALERTA, ERRO (+2 more)
 
-### Community 13 - "Local Menu Modes"
+### Community 15 - "Interface · 15"
+Cohesion: 0.43
+Nodes (8): desenharConectividade(), desenharHome(), desenharManutencao(), desenharPotinhos(), desenharProximaAcao(), desenharReservatorios(), desenharTela(), escreverLinha()
+
+### Community 16 - "Interface · 16"
 Cohesion: 0.25
 Nodes (8): ModoMenu, CONFIRMAR_HORARIO, CONFIRMAR_LIMPEZA, EDITAR_HORARIO, LISTA_HORARIOS, MENSAGEM, MODULO_AGENDA, NENHUM
 
-### Community 14 - "Button State Tracking"
+### Community 17 - "Interface · 17"
+Cohesion: 0.43
+Nodes (7): agendaSelecionada(), bip(), confirmarEdicao(), desenharMenu(), iniciarEdicao(), mostrarMensagem(), tratarBotoes()
+
+### Community 18 - "Interface · 18"
 Cohesion: 0.29
 Nodes (6): Botao, estadoEstavel, leituraAnterior, pino, pressionado, ultimaMudanca
 
-### Community 15 - "LCD Screen Views"
+### Community 19 - "Interface · 19"
 Cohesion: 0.29
 Nodes (7): Tela, CONECTIVIDADE, HOME, MANUTENCAO, POTINHOS, PROXIMA_ACAO, RESERVATORIOS
 
-### Community 16 - "Dashboard Logo Artwork"
-Cohesion: 0.29
-Nodes (7): Stylized green parrot, Layered green wing, Orange circular eye, Orange hooked beak, Pale cream background, Rounded green crest, SmartBird logo
+### Community 20 - "Estado_SB · 20"
+Cohesion: 0.50
+Nodes (4): ConfiguracaoAlimentacao, fatorCalibracao, pesoAlvoGramas, tempoMaximoMs
 
-### Community 17 - "Canary Photo"
-Cohesion: 0.60
-Nodes (5): Blurred green foliage, Canary portrait, Dark open space on the left, Diagonal perch branch, Yellow canary
+### Community 21 - "Interface · 21"
+Cohesion: 0.67
+Nodes (3): ModuloAgenda, ALIMENTACAO, HIDRATACAO
 
 ## Knowledge Gaps
-- **146 isolated node(s):** `INICIALIZANDO`, `OPERACIONAL`, `ALERTA`, `ERRO`, `AGUARDANDO` (+141 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 179 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **166 isolated node(s):** `name`, `workflow_dispatch`, `contents`, `runs-on`, `timeout-minutes` (+161 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 188 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `DadosSistema` connect `Device Interface and State` to `Feeding and Hydration Control`, `Arduino Setup and Configuration`, `EEPROM Configuration Persistence`, `Schedule and Execution Tracking`, `JSON Protocol Handlers`, `Hydration State Model`, `Feeding State Model`?**
-  _High betweenness centrality (0.271) - this node is a cross-community bridge._
-- **Are the 8 inferred relationships involving `processarMensagem()` (e.g. with `SmartBird — Protocolo de Comunicação v0.2.3` and `atualizarControle()`) actually correct?**
-  _`processarMensagem()` has 8 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `INICIALIZANDO`, `OPERACIONAL`, `ALERTA` to the rest of the system?**
-  _146 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Dashboard Interactions` be split into smaller, more focused modules?**
-  _Cohesion score 0.05225576111652061 - nodes in this community are weakly interconnected._
-- **Why does `processarMensagem()` connect `JSON Protocol Handlers` to `System Architecture and Protocol`, `Device Interface and State`, `Feeding and Hydration Control`, `EEPROM Configuration Persistence`, `Schedule and Execution Tracking`?**
-  _High betweenness centrality (0.262) - this node is a cross-community bridge._
-- **Should `System Architecture and Protocol` be split into smaller, more focused modules?**
-  _Cohesion score 0.061224489795918366 - nodes in this community are weakly interconnected._
-- **Why does `SmartBird — Protocolo de Comunicação v0.2.3` connect `System Architecture and Protocol` to `JSON Protocol Handlers`?**
-  _High betweenness centrality (0.245) - this node is a cross-community bridge._
-
-## Build Notes
-
-- The 37-file corpus includes 26 code files, seven documents, and four images. Both Arduino sketches and the Arduino headers were parsed as C++ using per-run language mappings. The two CSS stylesheets are outside Graphify's default file types.
-- Graphify flagged partial parsing in Sistema_SmartBird_Arduino/Comunicacao.cpp near line 34. Its structural pass found no modeled symbols in 12 files, primarily headers containing declarations.
-- The raw extraction diagnostic found 39 edges with an endpoint absent from the raw node list, 4 self-loops, and 14 edges that share an endpoint pair in the undirected graph. Some relationships may be incomplete.
-- Git reports graphify-out/ as untracked in this working tree. [Graphify team workflows](https://docs.graphify.com/guides/team-workflows)
+- **Why does `DadosSistema` connect `Estado_SB / Interface · 9` to `Estado_SB / arduino-mega · 1`, `Estado_SB / Tempo · 6`, `Estado_SB · 11`, `Estado_SB · 13`, `Estado_SB · 14`, `Estado_SB · 20`?**
+  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+- **Are the 6 inferred relationships involving `processarMensagem()` (e.g. with `iniciarAlimentacao()` and `iniciarHidratacao()`) actually correct?**
+  _`processarMensagem()` has 6 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `name`, `workflow_dispatch`, `contents` to the rest of the system?**
+  _166 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Painel web · 0` be split into smaller, more focused modules?**
+  _Cohesion score 0.06611759322809425 - nodes in this community are weakly interconnected._
+- **Should `Estado_SB / arduino-mega · 1` be split into smaller, more focused modules?**
+  _Cohesion score 0.05123456790123457 - nodes in this community are weakly interconnected._
+- **Should `documento-mestre / Landing page · 2` be split into smaller, more focused modules?**
+  _Cohesion score 0.05541346973572037 - nodes in this community are weakly interconnected._
+- **Should `Protocolo / protocolo-comunicacao · 3` be split into smaller, more focused modules?**
+  _Cohesion score 0.09863945578231292 - nodes in this community are weakly interconnected._

@@ -35,7 +35,8 @@
     "Sistema_Web/app.js":  "apps/web/app.js",
     "Sistema_Web/index.html":  "apps/web/index.html",
     "Sistema_Web/style.css":  "apps/web/style.css",
-    "documentação/Documento_Mestre_SmartBird2.0.md":  "docs/arquitetura.md",
+    "documentação/Documento_Mestre_SmartBird2.0.md":  "docs/documento-mestre.md",
+    "docs/arquitetura.md":  "docs/documento-mestre.md",
     "documentação/PINAGEM.md":  "docs/pinagem.md",
     "documentação/documentacao_esp8266.md":  "docs/esp8266.md",
     "documentação/protocolo_comunicacao_v1.md":  "docs/protocolo-comunicacao.md"

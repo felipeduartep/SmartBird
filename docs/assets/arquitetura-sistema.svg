@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1170" viewBox="0 0 1120 1170" role="img" aria-labelledby="titulo descricao" font-family="Segoe UI, Arial, sans-serif">
+  <title id="titulo">SmartBird — Arquitetura do sistema</title>
+  <desc id="descricao">Usuário e landing page dão acesso ao painel. Broker, ESP8266 e Mega encaminham comandos e respostas. O Mega usa sensores, atuadores, interface local, RTC e EEPROM.</desc>
+  <!-- Formas e textos editáveis. Cada conjunto funcional está em um grupo identificado. -->
+  <defs>
+    <marker id="seta-sensor" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" stroke="#14634E" stroke-width="1.6" fill="none" />
+    </marker>
+    <marker id="seta-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" stroke="#96421F" stroke-width="1.6" fill="none" />
+    </marker>
+    <marker id="seta-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" stroke="#18588B" stroke-width="1.6" fill="none" />
+    </marker>
+    <marker id="seta-ui" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" stroke="#694782" stroke-width="1.6" fill="none" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="1170" rx="0" fill="#FFFFFF" stroke="none" />
+  <g id="cabecalho">
+    <rect x="0" y="0" width="1120" height="10" rx="0" fill="#174C51" stroke="none" />
+    <text x="32" y="49" font-size="19" fill="#174C51" font-weight="700" letter-spacing="2">SMARTBIRD</text>
+    <text x="32" y="98" font-size="41" fill="#182F36" font-weight="700">Arquitetura do sistema</text>
+    <text x="33" y="130" font-size="20" fill="#405C62" font-weight="400">Do navegador ao controlador local  /  caminho dos comandos, das leituras e das confirmações</text>
+  </g>
+  <g id="fluxos">
+    <path d="M280 205 H397" stroke="#694782" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-ui)" stroke-dasharray="2 6" />
+    <path d="M145 244 V326" stroke="#694782" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-ui)" marker-start="url(#seta-ui)" stroke-dasharray="2 6" />
+    <path d="M505 244 V282 H235 V326" stroke="#694782" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-ui)" stroke-dasharray="2 6" />
+    <path d="M62 210 H20 V808 H60" stroke="#694782" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-ui)" marker-start="url(#seta-ui)" stroke-dasharray="2 6" />
+    <path d="M282 382 H420" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" marker-start="url(#seta-comm)" />
+    <path d="M653 382 H817" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" marker-start="url(#seta-comm)" />
+    <path d="M955 450 V523" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" marker-start="url(#seta-comm)" stroke-dasharray="12 6" />
+    <path d="M652 572 H771" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" marker-start="url(#seta-comm)" />
+    <path d="M199 747 V675 H724 V627 H771" stroke="#694782" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-ui)" marker-start="url(#seta-ui)" stroke-dasharray="2 6" />
+    <path d="M572 747 V705 H811 V655" stroke="#14634E" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-sensor)" />
+    <path d="M969 655 V747" stroke="#96421F" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-act)" />
+  </g>
+  <g id="usuario">
+    <rect x="62" y="169" width="218" height="75" rx="10" fill="#F1EAF7" stroke="#CAD9DA" />
+    <rect x="62" y="185" width="5" height="43" rx="2" fill="#694782" stroke="none" />
+    <text x="80" y="203" font-size="23" fill="#694782" font-weight="700">Usuário</text>
+    <text x="80" y="233" font-size="17" fill="#182F36" font-weight="400">Opera e consulta.</text>
+  </g>
+  <g id="landing">
+    <rect x="397" y="169" width="272" height="75" rx="10" fill="#F1EAF7" stroke="#CAD9DA" />
+    <rect x="397" y="185" width="5" height="43" rx="2" fill="#694782" stroke="none" />
+    <text x="415" y="203" font-size="23" fill="#694782" font-weight="700">Landing page</text>
+    <text x="415" y="233" font-size="17" fill="#182F36" font-weight="400">Apresenta o protótipo.</text>
+  </g>
+  <text x="335" y="191" font-size="16" fill="#694782" font-weight="600" text-anchor="middle">visita</text>
+  <text x="521" y="274" font-size="16" fill="#694782" font-weight="600">link para o painel</text>
+  <g id="painel">
+    <rect x="62" y="328" width="218" height="122" rx="10" fill="#E4F1FA" stroke="#CAD9DA" />
+    <rect x="62" y="344" width="5" height="90" rx="2" fill="#18588B" stroke="none" />
+    <text x="80" y="362" font-size="23" fill="#18588B" font-weight="700">Painel web</text>
+    <text x="80" y="392" font-size="17" fill="#182F36" font-weight="400">Comandos e agenda</text>
+    <text x="80" y="415" font-size="17" fill="#182F36" font-weight="400">Leituras no navegador</text>
+  </g>
+  <g id="broker">
+    <rect x="422" y="328" width="229" height="122" rx="10" fill="#E4F1FA" stroke="#CAD9DA" />
+    <rect x="422" y="344" width="5" height="90" rx="2" fill="#18588B" stroke="none" />
+    <text x="440" y="362" font-size="23" fill="#18588B" font-weight="700">Broker EMQX</text>
+    <text x="440" y="392" font-size="17" fill="#182F36" font-weight="400">Encaminha mensagens</text>
+    <text x="440" y="415" font-size="17" fill="#182F36" font-weight="400">por equipamento e tópico.</text>
+  </g>
+  <g id="esp8266">
+    <rect x="819" y="328" width="269" height="122" rx="10" fill="#E4F1FA" stroke="#CAD9DA" />
+    <rect x="819" y="344" width="5" height="90" rx="2" fill="#18588B" stroke="none" />
+    <text x="837" y="362" font-size="23" fill="#18588B" font-weight="700">ESP8266</text>
+    <text x="837" y="392" font-size="17" fill="#182F36" font-weight="400">Ponte Wi-Fi / UART</text>
+    <text x="837" y="415" font-size="17" fill="#182F36" font-weight="400">Coordena as transações.</text>
+  </g>
+  <text x="351" y="369" font-size="17" fill="#18588B" font-weight="700" text-anchor="middle">MQTT / WSS</text>
+  <text x="351" y="410" font-size="16" fill="#405C62" font-weight="500" text-anchor="middle">8084 · /mqtt</text>
+  <text x="735" y="369" font-size="17" fill="#18588B" font-weight="700" text-anchor="middle">MQTT / TLS</text>
+  <text x="735" y="410" font-size="16" fill="#405C62" font-weight="500" text-anchor="middle">Wi-Fi · 8883</text>
+  <text x="939" y="479" font-size="17" fill="#18588B" font-weight="700" text-anchor="end">UART · 9600 baud</text>
+  <text x="939" y="502" font-size="16" fill="#405C62" font-weight="400" text-anchor="end">JSON por linha · 8N1</text>
+  <g id="rtc">
+    <rect x="396" y="518" width="254" height="99" rx="10" fill="#E4F1FA" stroke="#CAD9DA" />
+    <rect x="396" y="534" width="5" height="67" rx="2" fill="#18588B" stroke="none" />
+    <text x="414" y="552" font-size="23" fill="#18588B" font-weight="700">RTC</text>
+    <text x="414" y="582" font-size="17" fill="#182F36" font-weight="400">Hora local · 0x68</text>
+  </g>
+  <text x="711" y="557" font-size="18" fill="#18588B" font-weight="700" text-anchor="middle">I²C</text>
+  <g id="mega">
+    <rect x="773" y="525" width="315" height="129" rx="10" fill="#174C51" stroke="#103F43" />
+    <text x="790" y="559" font-size="25" fill="#EDF9F8" font-weight="700">Arduino Mega 2560</text>
+    <text x="790" y="586" font-size="17" fill="#EDF9F8" font-weight="400">Avalia sensores e controla ciclos.</text>
+    <rect x="790" y="603" width="280" height="37" rx="6" fill="#DAEBE7" stroke="none" />
+    <text x="805" y="628" font-size="16" fill="#174C51" font-weight="650">EEPROM interna · ajustes e agenda</text>
+  </g>
+  <text x="275" y="664" font-size="16" fill="#694782" font-weight="600">Botões / LCD, LEDs e buzzer</text>
+  <text x="607" y="733" font-size="16" fill="#14634E" font-weight="650">Leituras</text>
+  <text x="981" y="715" font-size="16" fill="#96421F" font-weight="650">Controle</text>
+  <g id="interface">
+    <rect x="62" y="749" width="287" height="164" rx="10" fill="#F1EAF7" stroke="#CAD9DA" />
+    <rect x="62" y="765" width="5" height="132" rx="2" fill="#694782" stroke="none" />
+    <text x="80" y="783" font-size="23" fill="#694782" font-weight="700">Interface física local</text>
+    <text x="80" y="813" font-size="17" fill="#182F36" font-weight="400">Botões → Mega</text>
+    <text x="80" y="836" font-size="17" fill="#182F36" font-weight="400">Mega → LCD I²C (0x27),</text>
+    <text x="80" y="859" font-size="17" fill="#182F36" font-weight="400">LEDs e buzzer.</text>
+  </g>
+  <g id="sensores">
+    <rect x="383" y="749" width="343" height="164" rx="10" fill="#E1F4EB" stroke="#CAD9DA" />
+    <rect x="383" y="765" width="5" height="132" rx="2" fill="#14634E" stroke="none" />
+    <text x="401" y="783" font-size="23" fill="#14634E" font-weight="700">Sensores</text>
+    <text x="401" y="813" font-size="17" fill="#182F36" font-weight="400">Reservas de ração e água: ultrassom.</text>
+    <text x="401" y="836" font-size="17" fill="#182F36" font-weight="400">Pote de ração: balança via HX711.</text>
+    <text x="401" y="859" font-size="17" fill="#182F36" font-weight="400">Pote de água: boia de contato.</text>
+  </g>
+  <g id="atuadores">
+    <rect x="760" y="749" width="328" height="164" rx="10" fill="#FCEBDF" stroke="#CAD9DA" />
+    <rect x="760" y="765" width="5" height="132" rx="2" fill="#96421F" stroke="none" />
+    <text x="778" y="783" font-size="23" fill="#96421F" font-weight="700">Atuadores</text>
+    <text x="778" y="813" font-size="17" fill="#182F36" font-weight="400">Servo → comporta da ração.</text>
+    <text x="778" y="836" font-size="17" fill="#182F36" font-weight="400">Sinal lógico → entrada do relé.</text>
+    <text x="778" y="859" font-size="17" fill="#182F36" font-weight="400">Contatos do relé → bomba de água.</text>
+  </g>
+  <text x="32" y="961" font-size="23" fill="#182F36" font-weight="700">Como seguir uma mensagem</text>
+  <text x="32" y="992" font-size="18" fill="#182F36" font-weight="400">Ida  ·  O painel publica em comandos. A ponte encaminha o pedido ao Mega pela UART.</text>
+  <text x="32" y="1019" font-size="18" fill="#182F36" font-weight="400">Volta  ·  ACK, resposta e telemetria seguem do Mega para a ponte e chegam ao painel pelo tópico status.</text>
+  <g id="tipos-de-ligacao">
+    <path d="M34 1062 h41" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" marker-start="url(#seta-comm)" />
+    <text x="87" y="1068" font-size="16" fill="#182F36" font-weight="600">MQTT / I²C</text>
+    <path d="M267 1062 h50" stroke="#18588B" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-comm)" marker-start="url(#seta-comm)" stroke-dasharray="12 6" />
+    <text x="330" y="1068" font-size="16" fill="#182F36" font-weight="600">UART</text>
+    <path d="M480 1062 h48" stroke="#694782" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-ui)" marker-start="url(#seta-ui)" stroke-dasharray="2 6" />
+    <text x="541" y="1068" font-size="16" fill="#182F36" font-weight="600">Interação e navegação</text>
+    <path d="M807 1062 h49" stroke="#14634E" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#seta-sensor)" />
+    <text x="870" y="1068" font-size="16" fill="#182F36" font-weight="600">Sinais físicos</text>
+  </g>
+  <g id="legenda">
+    <path d="M32 1112 H1088" stroke="#CAD9DA" stroke-width="1" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <circle cx="40" cy="1139" r="6" fill="#14634E" stroke="none" stroke-width="1" />
+    <text x="52" y="1145" font-size="16" fill="#182F36" font-weight="600">Sensores</text>
+    <circle cx="170" cy="1139" r="6" fill="#96421F" stroke="none" stroke-width="1" />
+    <text x="182" y="1145" font-size="16" fill="#182F36" font-weight="600">Atuadores</text>
+    <circle cx="306" cy="1139" r="6" fill="#18588B" stroke="none" stroke-width="1" />
+    <text x="318" y="1145" font-size="16" fill="#182F36" font-weight="600">Comunicação</text>
+    <circle cx="479" cy="1139" r="6" fill="#694782" stroke="none" stroke-width="1" />
+    <text x="491" y="1145" font-size="16" fill="#182F36" font-weight="600">Interface física</text>
+    <circle cx="664" cy="1139" r="6" fill="#A12739" stroke="none" stroke-width="1" />
+    <text x="676" y="1145" font-size="16" fill="#182F36" font-weight="600">Positivo (+)</text>
+    <circle cx="814" cy="1139" r="6" fill="#3D4954" stroke="none" stroke-width="1" />
+    <text x="826" y="1145" font-size="16" fill="#182F36" font-weight="600">GND</text>
+    <rect x="919" y="1130" width="17" height="12" rx="2" fill="#FFF4CE" stroke="#855800" stroke-dasharray="3 2" />
+    <text x="945" y="1145" font-size="16" fill="#182F36" font-weight="600">A conferir</text>
+  </g>
+</svg>

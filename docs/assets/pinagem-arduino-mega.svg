@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1286" viewBox="0 0 1120 1286" role="img" aria-labelledby="titulo descricao" font-family="Segoe UI, Arial, sans-serif">
+  <title id="titulo">SmartBird — Pinagem do Arduino Mega 2560</title>
+  <desc id="descricao">Vista superior e chamadas por pino. Mostra UART, I²C, os sinais D22 a D38 e o terra comum. As condições físicas pendentes aparecem em caixas tracejadas.</desc>
+  <!-- Formas e textos editáveis. Cada conjunto funcional está em um grupo identificado. -->
+  <rect x="0" y="0" width="1120" height="1286" rx="0" fill="#FFFFFF" stroke="none" />
+  <g id="cabecalho">
+    <rect x="0" y="0" width="1120" height="10" rx="0" fill="#174C51" stroke="none" />
+    <text x="32" y="49" font-size="19" fill="#174C51" font-weight="700" letter-spacing="2">SMARTBIRD</text>
+    <text x="32" y="98" font-size="41" fill="#182F36" font-weight="700">Pinagem do Arduino Mega 2560</text>
+    <text x="33" y="130" font-size="20" fill="#405C62" font-weight="400">Controle local  /  reservatórios, potes, atuadores e interface da gaiola</text>
+  </g>
+  <g id="placa-mega">
+    <rect x="32" y="160" width="500" height="327" rx="12" fill="#F3F8F7" stroke="#CAD9DA" />
+    <text x="50" y="192" font-size="21" fill="#182F36" font-weight="700">Vista superior esquemática</text>
+    <rect x="65" y="213" width="440" height="210" rx="12" fill="#174C51" stroke="#103F43" />
+    <circle cx="84" cy="227" r="6" fill="#CCDADB" stroke="none" stroke-width="1" />
+    <circle cx="84" cy="227" r="3" fill="#FFFFFF" stroke="none" stroke-width="1" />
+    <circle cx="484" cy="407" r="6" fill="#CCDADB" stroke="none" stroke-width="1" />
+    <circle cx="484" cy="407" r="3" fill="#FFFFFF" stroke="none" stroke-width="1" />
+    <rect x="50" y="249" width="55" height="40" rx="5" fill="#DFE9E8" stroke="#567779" />
+    <text x="77" y="274" font-size="13" fill="#182F36" font-weight="700" text-anchor="middle">USB</text>
+    <rect x="62" y="365" width="54" height="32" rx="5" fill="#283E41" stroke="none" />
+    <rect x="162" y="287" width="63" height="55" rx="4" fill="#253B40" stroke="#9AB5B5" />
+    <path d="M166 282 v5 M166 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M174 282 v5 M174 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M182 282 v5 M182 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M190 282 v5 M190 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M198 282 v5 M198 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M206 282 v5 M206 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M214 282 v5 M214 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M222 282 v5 M222 342 v5" stroke="#9AB5B5" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="245" y="306" font-size="25" fill="#EDF9F8" font-weight="700">MEGA</text>
+    <text x="245" y="339" font-size="21" fill="#EDF9F8" font-weight="400">2560</text>
+    <rect x="241" y="217" width="26" height="13" rx="2" fill="#0E3034" stroke="none" />
+    <circle cx="254" cy="224" r="4" fill="#9DD5F5" stroke="none" stroke-width="1" />
+    <text x="254" y="251" font-size="13" fill="#EDF9F8" font-weight="700" text-anchor="middle">D18</text>
+    <rect x="278" y="217" width="26" height="13" rx="2" fill="#0E3034" stroke="none" />
+    <circle cx="291" cy="224" r="4" fill="#9DD5F5" stroke="none" stroke-width="1" />
+    <text x="291" y="251" font-size="13" fill="#EDF9F8" font-weight="700" text-anchor="middle">D19</text>
+    <rect x="315" y="217" width="26" height="13" rx="2" fill="#0E3034" stroke="none" />
+    <circle cx="328" cy="224" r="4" fill="#9DD5F5" stroke="none" stroke-width="1" />
+    <text x="328" y="251" font-size="13" fill="#EDF9F8" font-weight="700" text-anchor="middle">D20</text>
+    <rect x="352" y="217" width="26" height="13" rx="2" fill="#0E3034" stroke="none" />
+    <circle cx="365" cy="224" r="4" fill="#9DD5F5" stroke="none" stroke-width="1" />
+    <text x="365" y="251" font-size="13" fill="#EDF9F8" font-weight="700" text-anchor="middle">D21</text>
+    <rect x="123" y="217" width="108" height="13" rx="2" fill="#0E3034" stroke="none" />
+    <rect x="134" y="394" width="232" height="13" rx="2" fill="#0E3034" stroke="none" />
+    <circle cx="130" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="140" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="150" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="160" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="170" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="180" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="190" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="200" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="210" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <circle cx="220" cy="224" r="2" fill="#6E9292" stroke="none" stroke-width="1" />
+    <rect x="434" y="218" width="36" height="195" rx="4" fill="#0D3235" stroke="none" />
+    <circle cx="443" cy="222" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="222" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="236.8" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="426" y="240.8" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">22</text>
+    <circle cx="461" cy="236.8" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="475" y="240.8" font-size="11.5" fill="#EDF9F8" font-weight="700">23</text>
+    <circle cx="443" cy="251.6" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="426" y="255.6" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">24</text>
+    <circle cx="461" cy="251.6" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="475" y="255.6" font-size="11.5" fill="#EDF9F8" font-weight="700">25</text>
+    <circle cx="443" cy="266.4" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="426" y="270.4" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">26</text>
+    <circle cx="461" cy="266.4" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="475" y="270.4" font-size="11.5" fill="#EDF9F8" font-weight="700">27</text>
+    <circle cx="443" cy="281.2" r="3.8" fill="#FFBD96" stroke="none" stroke-width="1" />
+    <text x="426" y="285.2" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">28</text>
+    <circle cx="461" cy="281.2" r="3.8" fill="#FFBD96" stroke="none" stroke-width="1" />
+    <text x="475" y="285.2" font-size="11.5" fill="#EDF9F8" font-weight="700">29</text>
+    <circle cx="443" cy="296" r="3.8" fill="#91E4BE" stroke="none" stroke-width="1" />
+    <text x="426" y="300" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">30</text>
+    <circle cx="461" cy="296" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="475" y="300" font-size="11.5" fill="#EDF9F8" font-weight="700">31</text>
+    <circle cx="443" cy="310.8" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="426" y="314.8" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">32</text>
+    <circle cx="461" cy="310.8" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="475" y="314.8" font-size="11.5" fill="#EDF9F8" font-weight="700">33</text>
+    <circle cx="443" cy="325.6" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="426" y="329.6" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">34</text>
+    <circle cx="461" cy="325.6" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="475" y="329.6" font-size="11.5" fill="#EDF9F8" font-weight="700">35</text>
+    <circle cx="443" cy="340.4" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="426" y="344.4" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">36</text>
+    <circle cx="461" cy="340.4" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="475" y="344.4" font-size="11.5" fill="#EDF9F8" font-weight="700">37</text>
+    <circle cx="443" cy="355.2" r="3.8" fill="#E2B7F2" stroke="none" stroke-width="1" />
+    <text x="426" y="359.2" font-size="11.5" fill="#EDF9F8" font-weight="700" text-anchor="end">38</text>
+    <circle cx="461" cy="355.2" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="361.9" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="361.9" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="368.6" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="368.6" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="375.3" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="375.3" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="382" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="382" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="388.7" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="388.7" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="395.4" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="395.4" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="402.1" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="402.1" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="443" cy="408.8" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <circle cx="461" cy="408.8" r="3.8" fill="#699192" stroke="none" stroke-width="1" />
+    <text x="50" y="451" font-size="17" fill="#182F36" font-weight="600">USB à esquerda · sinais ativos numerados</text>
+    <text x="50" y="475" font-size="16" fill="#405C62" font-weight="400">Use os números D nas chamadas abaixo.</text>
+  </g>
+  <text x="553" y="185" font-size="23" fill="#18588B" font-weight="700">Comunicação e referência</text>
+  <g id="pino-D18">
+    <rect x="552" y="200" width="536" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="560" y="209" width="59" height="33" rx="5" fill="#E4F1FA" stroke="none" />
+    <text x="589" y="232" font-size="17" fill="#18588B" font-weight="700" text-anchor="middle">D18</text>
+    <path d="M619 225 h13" stroke="#18588B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="640" y="220" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">TX1 → D5 / GPIO14 (RX)</text>
+    <text x="640" y="242" font-size="16" fill="#405C62" font-weight="400">Saída UART · adaptar 5 V para 3,3 V.</text>
+  </g>
+  <g id="pino-D19">
+    <rect x="552" y="257" width="536" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="560" y="266" width="59" height="33" rx="5" fill="#E4F1FA" stroke="none" />
+    <text x="589" y="289" font-size="17" fill="#18588B" font-weight="700" text-anchor="middle">D19</text>
+    <path d="M619 282 h13" stroke="#18588B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="640" y="277" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">RX1 ← D6 / GPIO12 (TX)</text>
+    <text x="640" y="299" font-size="16" fill="#405C62" font-weight="400">Entrada UART · dados enviados pelo ESP8266.</text>
+  </g>
+  <g id="pino-D20">
+    <rect x="552" y="314" width="536" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="560" y="323" width="59" height="33" rx="5" fill="#E4F1FA" stroke="none" />
+    <text x="589" y="346" font-size="17" fill="#18588B" font-weight="700" text-anchor="middle">D20</text>
+    <path d="M619 339 h13" stroke="#18588B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="640" y="334" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">SDA ↔ LCD e RTC</text>
+    <text x="640" y="356" font-size="16" fill="#405C62" font-weight="400">Dados I²C · LCD 0x27 e RTC 0x68 em paralelo.</text>
+  </g>
+  <g id="pino-D21">
+    <rect x="552" y="371" width="536" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="560" y="380" width="59" height="33" rx="5" fill="#E4F1FA" stroke="none" />
+    <text x="589" y="403" font-size="17" fill="#18588B" font-weight="700" text-anchor="middle">D21</text>
+    <path d="M619 396 h13" stroke="#18588B" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="640" y="391" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">SCL → LCD e RTC</text>
+    <text x="640" y="413" font-size="16" fill="#405C62" font-weight="400">Clock do mesmo barramento I²C.</text>
+  </g>
+  <g id="pino-GND">
+    <rect x="552" y="428" width="536" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="560" y="437" width="59" height="33" rx="5" fill="#E9EDF0" stroke="none" />
+    <text x="589" y="460" font-size="17" fill="#3D4954" font-weight="700" text-anchor="middle">GND</text>
+    <path d="M619 453 h13" stroke="#3D4954" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="640" y="448" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">GND ↔ GND do ESP8266</text>
+    <text x="640" y="470" font-size="16" fill="#405C62" font-weight="400">Referência elétrica comum da UART.</text>
+  </g>
+  <text x="32" y="528" font-size="23" fill="#14634E" font-weight="700">Sensores de reserva e dos potes</text>
+  <text x="568" y="528" font-size="23" fill="#694782" font-weight="700">Interface física</text>
+  <g id="pino-D22">
+    <rect x="32" y="543" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="552" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="575" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D22</text>
+    <path d="M99 568 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="563" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">TRIG_ALIMENTO</text>
+    <text x="120" y="585" font-size="16" fill="#405C62" font-weight="400">Saída · dispara o ultrassônico da reserva de ração.</text>
+  </g>
+  <g id="pino-D23">
+    <rect x="32" y="598" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="607" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="630" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D23</text>
+    <path d="M99 623 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="618" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">ECHO_ALIMENTO</text>
+    <text x="120" y="640" font-size="16" fill="#405C62" font-weight="400">Entrada · eco da reserva de ração.</text>
+  </g>
+  <g id="pino-D24">
+    <rect x="32" y="653" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="662" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="685" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D24</text>
+    <path d="M99 678 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="673" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">TRIG_AGUA</text>
+    <text x="120" y="695" font-size="16" fill="#405C62" font-weight="400">Saída · dispara o ultrassônico da reserva de água.</text>
+  </g>
+  <g id="pino-D25">
+    <rect x="32" y="708" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="717" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="740" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D25</text>
+    <path d="M99 733 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="728" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">ECHO_AGUA</text>
+    <text x="120" y="750" font-size="16" fill="#405C62" font-weight="400">Entrada · eco da reserva de água.</text>
+  </g>
+  <g id="pino-D26">
+    <rect x="32" y="763" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="772" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="795" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D26</text>
+    <path d="M99 788 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="783" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">HX711_DT_ALIMENTO</text>
+    <text x="120" y="805" font-size="16" fill="#405C62" font-weight="400">Entrada · DOUT do HX711 da balança do pote.</text>
+  </g>
+  <g id="pino-D27">
+    <rect x="32" y="818" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="827" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="850" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D27</text>
+    <path d="M99 843 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="838" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">HX711_SCK_ALIMENTO</text>
+    <text x="120" y="860" font-size="16" fill="#405C62" font-weight="400">Saída · clock de leitura do HX711.</text>
+  </g>
+  <g id="pino-D30">
+    <rect x="32" y="873" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="882" width="59" height="33" rx="5" fill="#E1F4EB" stroke="none" />
+    <text x="69" y="905" font-size="17" fill="#14634E" font-weight="700" text-anchor="middle">D30</text>
+    <path d="M99 898 h13" stroke="#14634E" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="893" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">SENSOR_BOIA_AGUA</text>
+    <text x="120" y="915" font-size="16" fill="#405C62" font-weight="400">Entrada pull-up · boia fechada ao GND = nível baixo.</text>
+  </g>
+  <g id="pino-D31">
+    <rect x="568" y="543" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="552" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="575" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D31</text>
+    <path d="M635 568 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="563" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">BOTAO_ANTERIOR</text>
+    <text x="656" y="585" font-size="16" fill="#405C62" font-weight="400">Entrada pull-up · botão anterior fecha para GND.</text>
+  </g>
+  <g id="pino-D32">
+    <rect x="568" y="598" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="607" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="630" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D32</text>
+    <path d="M635 623 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="618" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">BOTAO_OK</text>
+    <text x="656" y="640" font-size="16" fill="#405C62" font-weight="400">Entrada pull-up · botão OK fecha para GND.</text>
+  </g>
+  <g id="pino-D33">
+    <rect x="568" y="653" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="662" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="685" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D33</text>
+    <path d="M635 678 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="673" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">BOTAO_PROXIMO</text>
+    <text x="656" y="695" font-size="16" fill="#405C62" font-weight="400">Entrada pull-up · botão próximo fecha para GND.</text>
+  </g>
+  <g id="pino-D34">
+    <rect x="568" y="708" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="717" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="740" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D34</text>
+    <path d="M635 733 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="728" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">LED_SISTEMA</text>
+    <text x="656" y="750" font-size="16" fill="#405C62" font-weight="400">Saída · LED aceso em estado operacional.</text>
+  </g>
+  <g id="pino-D35">
+    <rect x="568" y="763" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="772" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="795" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D35</text>
+    <path d="M635 788 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="783" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">LED_ACAO</text>
+    <text x="656" y="805" font-size="16" fill="#405C62" font-weight="400">Saída · LED aceso durante operação ativa.</text>
+  </g>
+  <g id="pino-D36">
+    <rect x="568" y="818" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="827" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="850" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D36</text>
+    <path d="M635 843 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="838" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">LED_AVISO</text>
+    <text x="656" y="860" font-size="16" fill="#405C62" font-weight="400">Saída · LED pisca quando há aviso.</text>
+  </g>
+  <g id="pino-D37">
+    <rect x="568" y="873" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="882" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="905" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D37</text>
+    <path d="M635 898 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="893" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">LED_CRITICO</text>
+    <text x="656" y="915" font-size="16" fill="#405C62" font-weight="400">Saída · LED pisca em falha crítica.</text>
+  </g>
+  <g id="pino-D38">
+    <rect x="568" y="928" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="576" y="937" width="59" height="33" rx="5" fill="#F1EAF7" stroke="none" />
+    <text x="605" y="960" font-size="17" fill="#694782" font-weight="700" text-anchor="middle">D38</text>
+    <path d="M635 953 h13" stroke="#694782" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="656" y="948" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">BUZZER_INTERFACE</text>
+    <text x="656" y="970" font-size="16" fill="#405C62" font-weight="400">Saída de tom · bipes do painel local.</text>
+  </g>
+  <text x="32" y="961" font-size="23" fill="#96421F" font-weight="700">Atuadores</text>
+  <g id="pino-D28">
+    <rect x="32" y="977" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="986" width="59" height="33" rx="5" fill="#FCEBDF" stroke="none" />
+    <text x="69" y="1009" font-size="17" fill="#96421F" font-weight="700" text-anchor="middle">D28</text>
+    <path d="M99 1002 h13" stroke="#96421F" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="997" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">SERVO_COMPORTA</text>
+    <text x="120" y="1019" font-size="16" fill="#405C62" font-weight="400">Saída de controle · fecha a 45° e abre a 0°.</text>
+  </g>
+  <g id="pino-D29">
+    <rect x="32" y="1032" width="520" height="51" rx="5" fill="#F8FBFA" stroke="#CAD9DA" />
+    <rect x="40" y="1041" width="59" height="33" rx="5" fill="#FCEBDF" stroke="none" />
+    <text x="69" y="1064" font-size="17" fill="#96421F" font-weight="700" text-anchor="middle">D29</text>
+    <path d="M99 1057 h13" stroke="#96421F" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="120" y="1052" font-size="17" fill="#182F36" font-weight="700" font-family="Consolas, monospace">RELE_BOMBA_AGUA</text>
+    <text x="120" y="1074" font-size="16" fill="#405C62" font-weight="400">Saída para o relé · HIGH solicita bomba ligada.</text>
+  </g>
+  <g id="alimentacao">
+    <rect x="568" y="997" width="520" height="86" rx="8" fill="#FBE8EC" stroke="#CAD9DA" />
+    <text x="585" y="1025" font-size="19" fill="#A12739" font-weight="700">Alimentação positiva (+)</text>
+    <text x="585" y="1051" font-size="16" fill="#182F36" font-weight="400">A corrente do servo e da bomba vem do circuito</text>
+    <text x="585" y="1072" font-size="16" fill="#182F36" font-weight="400">de potência. Identificar fontes e retornos na bancada.</text>
+  </g>
+  <rect x="32" y="1112" width="1056" height="88" rx="10" fill="#FFF4CE" stroke="#855800" stroke-dasharray="6 4" />
+  <text x="50" y="1141" font-size="19" fill="#855800" font-weight="700">Conferir na montagem</text>
+  <text x="50" y="1168" font-size="17" fill="#182F36" font-weight="400">Modelo do RTC, tensão dos pull-ups I²C, polaridade do relé e da boia, curso do servo e terminais da célula de carga.</text>
+  <text x="50" y="1191" font-size="17" fill="#182F36" font-weight="400">Conferir resistores dos LEDs, estágio do buzzer e nível de sinal no RX de cada placa.</text>
+  <g id="legenda">
+    <path d="M32 1227 H1088" stroke="#CAD9DA" stroke-width="1" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+    <circle cx="40" cy="1254" r="6" fill="#14634E" stroke="none" stroke-width="1" />
+    <text x="52" y="1260" font-size="16" fill="#182F36" font-weight="600">Sensores</text>
+    <circle cx="170" cy="1254" r="6" fill="#96421F" stroke="none" stroke-width="1" />
+    <text x="182" y="1260" font-size="16" fill="#182F36" font-weight="600">Atuadores</text>
+    <circle cx="306" cy="1254" r="6" fill="#18588B" stroke="none" stroke-width="1" />
+    <text x="318" y="1260" font-size="16" fill="#182F36" font-weight="600">Comunicação</text>
+    <circle cx="479" cy="1254" r="6" fill="#694782" stroke="none" stroke-width="1" />
+    <text x="491" y="1260" font-size="16" fill="#182F36" font-weight="600">Interface física</text>
+    <circle cx="664" cy="1254" r="6" fill="#A12739" stroke="none" stroke-width="1" />
+    <text x="676" y="1260" font-size="16" fill="#182F36" font-weight="600">Positivo (+)</text>
+    <circle cx="814" cy="1254" r="6" fill="#3D4954" stroke="none" stroke-width="1" />
+    <text x="826" y="1260" font-size="16" fill="#182F36" font-weight="600">GND</text>
+    <rect x="919" y="1245" width="17" height="12" rx="2" fill="#FFF4CE" stroke="#855800" stroke-dasharray="3 2" />
+    <text x="945" y="1260" font-size="16" fill="#182F36" font-weight="600">A conferir</text>
+  </g>
+</svg>
