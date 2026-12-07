@@ -44,8 +44,8 @@ A opção `--repo` permite indicar a raiz ou um subdiretório de outro checkout.
 | Camada | Armazenamento e proveniência | Regra de atualização |
 | --- | --- | --- |
 | A. Estrutura nativa | `native.json` versionado por esquema, com IDs emitidos pelo Graphify, relações brutas e revisão dos blobs | Reextrair toda a estrutura da revisão. Declarar limitações no relatório da execução |
-| B. Enriquecimento determinístico | Futuro JSON de adições, correções e supressões justificadas, referenciando IDs de A. Cada operação identifica a regra, sua versão e a evidência | Recalcular a cada execução. Uma regra sem evidência suficiente deixa a relação pendente |
-| C. Conhecimento semântico | Futuro JSON dos fatos já aprovados, com IDs próprios, endpoints referenciados e evidências. Reaproveitar o último conjunto publicado | Preservar fatos sustentados, atualizar referências verificáveis e sinalizar alterações de significado |
+| B. Enriquecimento determinístico | JSON de adições, anotações e supressões justificadas, referenciando IDs de A. Cada operação identifica a regra e a evidência | Recalcular para a mesma revisão de A. Uma regra sem evidência suficiente deixa a relação pendente |
+| C. Conhecimento semântico | JSON independente das afirmações, com IDs próprios, endpoints referenciados, grupos de evidência e estado de validação | Usar o último conjunto semântico aprovado. Preservar fatos sustentados, atualizar referências verificáveis e sinalizar alterações de significado |
 
 ### Identidade e evidência
 
@@ -59,4 +59,64 @@ A opção `--repo` permite indicar a raiz ou um subdiretório de outro checkout.
 
 O compositor receberá o intermediário A, aplicará as operações B com seus IDs e evidências e incorporará as afirmações C reconciliadas para a revisão. A saída canônica precisa conservar múltiplos tipos por par dirigido. Se uma visualização usar um grafo simples, a projeção deve preservar papéis e ocorrências como metadados e ser verificada contra a saída canônica. A etapa de exportação produzirá os três artefatos a partir do mesmo candidato validado.
 
-Antes de publicar, validar referências e evidências, símbolos dos dois sketches, relações direcionadas, autorrelações, remoções justificadas e estabilidade de duas execuções. A referência de `9c597b4` é **557 nós e 1.140 relações na projeção**, usada para diagnóstico. A saída bruta mantém quatro autorrelações espúrias conhecidas, três em callbacks de `apps/web/app.js` e uma em `client.loop()` no ESP8266. A próxima fase deve corrigir a atribuição dessas chamadas com evidência do receptor e do callback.
+Antes de publicar, validar referências e evidências, símbolos dos dois sketches, relações direcionadas, autorrelações, remoções justificadas e estabilidade de duas execuções. A referência de `9c597b4` é **557 nós e 1.140 relações na projeção**, usada para diagnóstico.
+
+## Fase 2
+
+Depois de gerar o intermediário nativo no ambiente fixado, execute o enriquecimento com um novo destino fora da árvore de trabalho. O comando valida a revisão e os IDs dos blobs informados pela camada A e relê apenas as fontes JavaScript e C++ correspondentes, inclusive os sketches. A saída inclui o SHA-256 do `native.json` exato ao qual suas operações se referem.
+
+```text
+python -B tools/graphify/enrich_graphify.py --native <diretório-da-fase-1>/native.json --output <novo-json-fora-do-checkout>
+python -B -m unittest discover -s tools/graphify -v
+```
+
+O intermediário `deterministic_enrichment` contém `operations`, `review` e `metrics`. Cada operação identifica a regra, a identidade lógica, o motivo, as evidências e as referências nativas aplicáveis. A evidência contém caminho, ID do blob, início e fim exclusivo com linhas e colunas de bytes a partir de um, e o SHA-256 do intervalo. IDs `node:<id>` referenciam nós de A. IDs `edge:<índice>` referenciam ocorrências pela posição em `native.json`, protegida pelo hash do arquivo.
+
+- `add_node` cria uma entidade com ID da camada B. Uma entidade externa é definida pelo cabeçalho e pelo nome qualificado quando aplicável. O local de uso fica na evidência.
+- `annotate_node` acrescenta atributos verificados, como `qualified_name`, a um ID já existente.
+- `add_edge` registra uma ocorrência comprovada de uma relação dirigida. Ocorrências do mesmo par e tipo têm a mesma identidade lógica.
+- `suppress_edge` indica qual ocorrência nativa deve ficar fora da vista enriquecida. Quando o destino ou autor da chamada muda, a adição correspondente tem prova e referência à ocorrência original. A saída bruta continua disponível.
+
+### Regras e limites
+
+JavaScript usa Tree-sitter para ligar métodos a objetos literais declarados com `const`, resolver chamadas com receptor identificável e qualificar funções no escopo léxico. Callbacks passados como argumento ou como propriedade de opções recebem nós próprios. Dentro de arrows, `this` segue o escopo léxico; funções comuns têm `this` dinâmico. A regra conserva uma chamada direta e comprovada do método para si mesmo. Receptores com sombreamento, atribuições detectadas à propriedade, seletores computados ou destino incerto entram em revisão quando o trecho identifica um candidato do corpus. A análise não acompanha aliases, protótipos, rebinding, spreads dinâmicos nem a execução dos callbacks. Os IDs novos acompanham caminho e qualificação, e a numeração de callbacks usa a ordem dos registros do mesmo tipo no proprietário. Mover uma fonte ou inserir um registro antes de outro pode mudar IDs. Deslocar linhas sem mudar a árvore mantém os IDs.
+
+C++ usa Tree-sitter e diretivas literais de inclusão. Uma declaração interarquivo precisa coincidir com a definição em nome, assinatura e cabeçalho alcançável. Chamadas usam escopo, aridade e visibilidade; sobrecargas de mesma aridade, resolução por templates e comportamento de macros podem exigir revisão. As provas descrevem o texto disponível, sem simular o pré-processador. Declarações de receptores são resolvidas por escopo e ocorrência anterior à chamada. A identidade de um método externo representa o uso observado, sem afirmar que sua assinatura foi inspecionada na biblioteca. O cabeçalho externo precisa corresponder ao nome do tipo ou à tabela documentada em `EXTERNAL_HEADERS`, que cobre nomes de Arduino, ArduinoJson e RTClib. Ambos os `.ino` são analisados como C++; chamadas livres dentro do mesmo sketch também podem se apoiar na geração de protótipos do Arduino.
+
+As quatro autorrelações conhecidas são tratadas pela evidência de cada chamada. Os callbacks de `review`, `renderHistory` e `render` passam a originar as respectivas chamadas, e `client.loop()` aponta para `PubSubClient.loop()`. A vista diagnóstica de B mantém relações por tripla dirigida, sem montar um grafo oficial. Ligações externas não resolvidas em A e afirmações semânticas serão tratadas separadamente na composição futura.
+
+## Fase 3
+
+Importe a base de `373b85c` uma vez. Nas próximas revisões, forneça o último `semantic.json` aprovado como entrada. Os diretórios de saída precisam ser novos e ficar fora do checkout.
+
+```text
+python -B tools/graphify/reconcile_semantics.py bootstrap --official-ref 373b85c --output <diretório-da-base>
+python -B tools/graphify/reconcile_semantics.py reconcile --semantic <diretório-da-base>/semantic.json --native <diretório-da-fase-1>/native.json --enrichment <json-da-fase-2> --output <diretório-da-fase-3>
+python -B -m unittest discover -s tools/graphify -v
+```
+
+O bootstrap determina a camada de cada registro pelo tipo da entidade e pelo significado da relação. Por exemplo, pinos, recursos HTML, links Markdown, declarações, chamadas e despachos extraídos de código pertencem à estrutura. Relações como `evidences` e `documents` com um endpoint conceitual entram no inventário de conhecimento. A trilha de classificação e os casos de taxonomia ambígua ficam em `inventory.json`.
+
+### Dados e critérios
+
+`semantic.json` guarda afirmações em `records`, seletores de endpoints estruturais em `structural_endpoints` e provas reutilizáveis em `evidence`. Uma entidade ou hiperaresta importada conserva seu ID histórico. Uma relação ganha um ID estável da tripla dirigida original. Atualizações de caminho, posição ou ID estrutural alteram os seletores e referências verificadas, mantendo a identidade da afirmação e a evidência original.
+
+Cada prova guarda a revisão, o caminho, o blob e o intervalo de linhas inclusivo da origem e da última verificação, com SHA-256 do texto das linhas normalizado para LF. As âncoras legadas precisam constar no intervalo antes de receber um hash. Os grupos de `support` são cumulativos. Dentro de um grupo, qualquer prova confirmada basta. Evidências explícitas da base são importadas como complementares e ocorrências repetidas da mesma relação, como alternativas. Uma revisão humana pode ajustar os grupos quando tiver prova de equivalência.
+
+| Estado | Critério |
+| --- | --- |
+| `preserved` | Grupos exigidos sustentados e endpoints resolvidos, sem mudança de posição ou identidade |
+| `reference_updated` | Renomeação, deslocamento ou troca de ID estrutural verificados |
+| `invalidated` | Remoção comprovada de um endpoint ou de todas as provas de um grupo exigido |
+| `review_required` | Conteúdo relevante alterado, evidência ambígua, fragmento encontrado em outro documento ou composição de hiperaresta alterada |
+| `unresolved` | Ausência de prova suficiente ou de correspondência estrutural identificável em A+B |
+
+A localização exata tem precedência sobre similaridade. Com blob alterado, a regra exige um intervalo idêntico e único ou um contexto adjacente que desambigue. Renomeações são candidatas quando há blob idêntico ou indicação de `git diff -M`; cada evidência ainda precisa passar pela validação. Um símbolo renomeado exige declaração compatível após trocar o identificador, testemunho inalterado do corpo e um único candidato. O Git confirma a identidade do arquivo. A existência de um arquivo por si só não prova o conteúdo de uma afirmação.
+
+`review.json` registra estados, motivos, antes/depois de evidências e endpoints, mudanças nas fontes, possíveis lacunas e `confirmed_ids` para a composição futura. Estados pendentes não integram essa lista. O significado e o status histórico de uma afirmação, como `pendente_físico`, continuam registrados. A confirmação automatizada verifica a continuidade da evidência, sem revalidar o comportamento físico ou gerar novas afirmações.
+
+### Auditoria da estrutura
+
+Das 213 lacunas históricas da Fase 2, 152 pedem trabalho estrutural adicional, 32 têm uma representação alternativa no mesmo ponto de chamada e 29 correspondem a diferenças de identidade em dependências Python. Das 343 ocorrências em revisão, 147 têm um candidato estrutural para investigação e 196 foram classificadas como limites aceitáveis das regras atuais. A categoria de limite indica retenção da dúvida. Ela não autoriza confirmar um destino por nome.
+
+Em `35c79b2`, com a política normal, a saída bruta incluiu 568 nós e 1.274 relações. Em uma cópia descartável da mesma revisão, retirar somente os cinco arquivos acrescentados pela Fase 1 reduziu a saída a 528 nós e 1.164 relações. A projeção caiu de 601/1.249 para 557/1.140. Essa diferença mede o código e a documentação rastreados da automação, sem contar a Fase 2 que no checkout da investigação ainda estava na árvore de trabalho. Recomenda-se manter o corpus atual para diagnóstico e oferecer uma projeção de domínio separada, com inventário de cobertura próprio, antes de decidir sobre exclusões para publicação.
