@@ -206,10 +206,13 @@ class EnrichmentIntegrationTests(unittest.TestCase):
             for evidence in item["evidence"]:
                 path = evidence["path"]
                 if path not in blobs:
-                    blobs[path] = git(REPO, "cat-file", "blob", native["input_blobs"][path]).splitlines(keepends=True)
+                    blobs[path] = git(REPO, "cat-file", "blob", native["input_blobs"][path])
+                if evidence.get("mode") == "whole_blob":
+                    self.assertEqual(hashlib.sha256(blobs[path]).hexdigest(), evidence["sha256"])
+                    continue
                 start, column = evidence["start"]
                 end, stop = evidence["end"]
-                source = blobs[path]
+                source = blobs[path].splitlines(keepends=True)
                 if start == end:
                     anchor = source[start - 1][column - 1:stop - 1]
                 else:

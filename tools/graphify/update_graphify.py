@@ -35,6 +35,8 @@ def select_sources(tree):
         mode, kind, object_id = metadata.decode("ascii").split()
         path = name.decode("utf-8")
         parts = PurePosixPath(path).parts
+        if path.startswith("tools/graphify/data/"):
+            continue
         if not (path in ROOT_FILES or path.startswith(SOURCE_DIRS)):
             continue
         if mode not in {"100644", "100755"} or kind != "blob":
