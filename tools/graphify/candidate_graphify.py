@@ -44,6 +44,16 @@ def git_history(repository, published, official, validation):
     return historical
 
 
+def verify_revision_artifacts(repository, revision, historical, validation):
+    tree = GitSources(repository).tree(revision)
+    for name, expected in historical.items():
+        path = f"graphify-out/{name}"
+        blob = tree.get(path)
+        data = git(repository, "cat-file", "blob", blob) if blob else b""
+        if data.replace(b"\r\n", b"\n") != expected.replace(b"\r\n", b"\n"):
+            validation["errors"].append({"code": "revision_official_baseline_mismatch", "item": name})
+
+
 def isolated_env(home):
     home.mkdir()
     env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR") if key in os.environ}
@@ -105,7 +115,13 @@ def pass_candidate(repository, revision, stage, baseline, history):
     write_json(b_path, enrichment)
     store, review = reconcile(sources, baseline, native, enrichment)
     review["input_sha256"] = {"native": sha(native_bytes), "enrichment": sha(b_path.read_bytes())}
+    write_json(stage / "semantic.json", store)
+    write_json(stage / "review.json", review)
     graph, validation = compose(native, sha(native_bytes), enrichment, store, review, baseline, read_blob)
+    validation["intermediates"] = {**review["input_sha256"],
+                                   **{name: sha((stage / f"{name}.json").read_bytes())
+                                      for name in ("semantic", "review")}}
+    validation["sketches"] = read_json(work / "run.json")["sketches"]
     validation["structural_review_count"] = len(enrichment["review"])
     write_json(stage / "structural-review.json", enrichment["review"])
     if validation["errors"]:
@@ -129,9 +145,11 @@ def run(repository, revision, output, semantic):
     baseline = read_json(semantic)
     baseline_ref = resolve_revision(repository, baseline["baseline"]["artifact_revision"])
     historical = git_history(repository, baseline_ref, original, validation)
+    verify_revision_artifacts(repository, revision, historical, validation)
     if sha(historical["graph.json"]) != baseline["baseline"]["graph_sha256"]:
         validation["errors"].append({"code": "semantic_baseline_digest_mismatch", "item": baseline_ref})
     history = json.loads(historical["graph.json"])
+    store = None
     if baseline.get("layer") != "semantic" or baseline.get("schema_version") != 1:
         validation["errors"].append({"code": "invalid_semantic_baseline", "item": baseline_ref})
     with tempfile.TemporaryDirectory(prefix=".candidate-", dir=output) as directory:
@@ -153,10 +171,13 @@ def run(repository, revision, output, semantic):
                     first_hash = {n: sha((first / "graphify-out" / n).read_bytes()) for n in ARTIFACTS}
                     second_hash = {n: sha((second / "graphify-out" / n).read_bytes()) for n in ARTIFACTS}
                     consistent = (first_hash == second_hash and store == store_again and review == review_again
+                                  and validation["intermediates"] == check["intermediates"]
                                   and (first / "comparison.json").read_bytes() ==
                                   (second / "comparison.json").read_bytes())
                     validation["reproducibility"] = {"identical": consistent, "first": first_hash,
-                                                     "second": second_hash}
+                                                     "second": second_hash,
+                                                     "first_intermediates": validation["intermediates"],
+                                                     "second_intermediates": check["intermediates"]}
                     if not consistent:
                         validation["errors"].append({"code": "non_reproducible_candidate", "item": revision})
             if graph is not None:
@@ -171,6 +192,8 @@ def run(repository, revision, output, semantic):
                 shutil.copyfile(first / "graphify-out" / name, output / name)
             shutil.copyfile(first / "comparison.json", output / "historical-comparison.json")
             write_json(output / "semantic-reconciled.json", store)
+        elif store is not None:
+            write_json(output / "semantic-pending.json", store)
     validation["status"] = "passed" if not validation["errors"] else "failed"
     write_json(output / "validation.json", validation)
     return 0 if validation["status"] == "passed" else 1

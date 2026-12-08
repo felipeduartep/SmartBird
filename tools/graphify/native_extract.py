@@ -91,6 +91,19 @@ def stable_order(items):
     return sorted(items, key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
 
 
+def normalize_missing_file_ids(nodes, edges, snapshot):
+    """Strip machine-local prefixes from Graphify's absent-file placeholders."""
+    from graphify.extractors.base import _make_id
+
+    prefix = _make_id(str(snapshot)) + "_"
+    ids = {node["id"] for node in nodes}
+    for edge in edges:
+        value = edge["target"]
+        if edge["relation"] == "references" and value not in ids and value.startswith(prefix):
+            # Keep the unresolved endpoint. The compositor reports the broken link.
+            edge["target"] = "missing_file:" + value.removeprefix(prefix)
+
+
 def run(snapshot, workspace):
     started = time.monotonic()
     dependencies = verify_environment()
@@ -112,6 +125,7 @@ def run(snapshot, workspace):
         raise RuntimeError("Nenhuma fonte estrutural foi detectada.")
     raw = extract(files, root=snapshot, cache_root=snapshot, parallel=False)
     nodes, edges = (normalize_paths(raw[kind], snapshot) for kind in ("nodes", "edges"))
+    normalize_missing_file_ids(nodes, edges, snapshot)
     hyperedges = normalize_paths(raw.get("hyperedges", []), snapshot)
     failed = sorted(relative_source(str(path), snapshot) for path in raw["failed_sources"])
     skipped = sorted(relative_source(str(path), snapshot) for path in raw["skipped_sources"])

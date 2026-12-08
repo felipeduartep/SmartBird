@@ -5,8 +5,10 @@ import json
 import struct
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
+from pathlib import PurePosixPath
 
 from compose_graphify import edge_key, projection
+from semantic_store import location
 from update_graphify import write_json
 
 
@@ -26,8 +28,12 @@ def metrics(graph):
 def historical_comparison(graph, official, review, validation):
     current = {n["id"]: n for n in graph["nodes"]}
     lookup = defaultdict(list)
+    file_ids = defaultdict(list)
     for node in current.values():
         lookup[node.get("source_file"), node.get("source_location"), node["label"]].append(node["id"])
+        path = node.get("source_file")
+        if path and (node.get("entity_kind") == "file" or node["label"] == PurePosixPath(path).name):
+            file_ids[path].append(node["id"])
     mapped = {}
     for node in official["nodes"]:
         id_ = node["id"]
@@ -37,25 +43,74 @@ def historical_comparison(graph, official, review, validation):
             mapped[id_] = id_
             continue
         resolved = review["structural_endpoints"].get(id_, {})
-        candidates = lookup[node.get("source_file"), node.get("source_location"), node["label"]]
+        path = node.get("source_file")
+        span = node.get("source_location")
+        if path and node.get("entity_kind") == "repository_file":
+            candidates = file_ids[path]
+        else:
+            candidates = lookup[path, span, node["label"]] if path and span else []
         if resolved.get("after") and resolved["after"]["id"] in current:
             mapped[id_] = resolved["after"]["id"]
         elif len(candidates) == 1:
             mapped[id_] = candidates[0]
     links = {edge_key(e): e for e in graph["links"]}
+    historical_nodes = {n["id"]: n for n in official["nodes"]}
+    sites = defaultdict(set)
+    for k, edge in links.items():
+        for proof in edge["evidence"]:
+            if proof["path"] == edge.get("source_file") and "start" in proof:
+                sites[proof["path"], proof["start"][0], edge["relation"]].add(k)
+
+    def same_endpoint(old, new):
+        previous = historical_nodes[old]
+        return mapped.get(old) == new or (
+            previous.get("entity_kind") in {"external_type", "external_dependency", "external_method"}
+            and current[new].get("scope") == "external" and previous["label"] == current[new]["label"])
+
     matches = set()
     gaps = []
+    aliases = []
+    alternatives = []
     for edge in official["links"]:
         key = edge_key(edge)
         equivalent = mapped.get(key[0]), key[1], mapped.get(key[2])
         if equivalent in links:
             matches.add(equivalent)
-        else:
-            gaps.append({"identity": key, "source_file": edge.get("source_file"),
-                         "source_location": edge.get("source_location"), "reason": "no_verified_canonical_match"})
+            if key != equivalent:
+                aliases.append({"identity": key, "candidate": equivalent, "proof": "endpoint_identity"})
+            continue
+        pos = location(edge.get("source_location"))
+        path = edge.get("source_file")
+        row = pos[0] if pos else None
+        candidates = sites[path, row, key[1]]
+        anchored = [k for k in candidates if same_endpoint(key[0], k[0]) and same_endpoint(key[2], k[2])]
+        if len(anchored) == 1:
+            matches.add(anchored[0])
+            aliases.append({"identity": key, "candidate": anchored[0], "proof": "same_site_and_endpoint"})
+            continue
+        alternate = []
+        if key[1] == "calls_into":
+            alternate.extend(k for k in sites[path, row, "calls"]
+                             if same_endpoint(key[0], k[0]) and same_endpoint(key[2], k[2]))
+        elif key[1] == "calls":
+            owner = historical_nodes[key[0]].get("qualified_name")
+            if owner:
+                alternate.extend(k for k in candidates if current[k[0]].get("entity_kind") == "js_callback"
+                                 and current[k[0]].get("qualified_name", "").startswith(owner + "/callback:")
+                                 and same_endpoint(key[2], k[2]))
+        if len(alternate) == 1:
+            matches.add(alternate[0])
+            alternatives.append({"identity": key, "candidate": alternate[0],
+                                 "proof": "same_site_alternate_representation"})
+            continue
+        gaps.append({"identity": key, "source_file": path,
+                     "source_location": edge.get("source_location"),
+                     "reason": "ambiguous_canonical_match" if len(anchored) > 1 or len(alternate) > 1
+                     else "no_verified_canonical_match"})
     return {
         "historical": {name: len(official[name]) for name in ("nodes", "links", "hyperedges")},
         "historical_nodes_mapped": len(mapped), "historical_links_matched": len(matches),
+        "identity_aliases": aliases, "alternate_representations": alternatives,
         "historical_link_gaps": gaps, "candidate_links_without_historical_match": sorted(links.keys() - matches),
         "candidate_nodes_without_historical_match": sorted(current.keys() - set(mapped.values())),
         "preserved_semantic": sorted(key for key, rec in review["records"].items() if rec["status"] == "preserved"),

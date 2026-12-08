@@ -354,7 +354,8 @@ def compose(native, native_sha256, enrichment, store, review, baseline, read_blo
         status = review["records"].get(key, {}).get("status")
         if key not in store["records"] or status is None:
             validation.error("missing_baseline_record", key)
-        elif key not in confirmed and (historical["validation"] in CONFIRMED | {"imported"}
+        elif key not in confirmed and (historical.get("last_confirmed_revision")
+                                       or historical["validation"] in CONFIRMED | {"imported"}
                                        or historical["kind"] == "hyperedge") and status != "invalidated":
             validation.error("semantic_continuity", {"id": key, "status": status})
         elif status == "invalidated":

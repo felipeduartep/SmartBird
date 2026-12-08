@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 
-from native_extract import normalize_paths, relative_source, run
+from native_extract import normalize_missing_file_ids, normalize_paths, relative_source, run
 from update_graphify import extract_revision, git, select_sources, write_json
 from validate_graphify import EXPORTS, SKETCHES
 
@@ -21,6 +21,16 @@ def read_json(path):
 
 
 class NativeUnitTests(unittest.TestCase):
+    def test_missing_markdown_file_id_is_portable_and_still_unresolved(self):
+        from graphify.extractors.base import _make_id
+
+        for root in (PureWindowsPath("C:/TEMP/WORK"), Path("/tmp/run")):
+            with self.subTest(root=root):
+                edge = {"relation": "references", "source": "document",
+                        "target": _make_id(str(root / "docs" / "missing.md"))}
+                normalize_missing_file_ids([], [edge], root)
+                self.assertEqual(edge["target"], "missing_file:docs_missing_md")
+
     def test_selects_authored_sources_and_excludes_generated_files(self):
         selected = [".graphifyrc", "apps/web/app.js", "docs/guia.md",
                     ".github/workflows/graphify-test.yml", "firmware/esp8266/esp8266.ino"]

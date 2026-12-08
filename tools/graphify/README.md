@@ -152,3 +152,29 @@ Uma execução local faz duas extrações completas independentes e compara os t
 - `graph.json` é o multigrafo dirigido canônico, com chave de aresta igual ao tipo da relação. Consolida ocorrências e conserva a camada e o identificador de origem de cada contribuição. O comando executa `graphify query` e `graphify path` contra esse arquivo.
 - `graph.html` usa o exportador Canvas autônomo do Graphify. O validador decodifica o payload e compara direção, tipos, paralelismo e membros das hiperarestas com o JSON. Linhas paralelas podem se sobrepor no desenho. O detalhamento de evidências fica no arquivo canônico.
 - `GRAPH_REPORT.md` apresenta os recortes e o estado das hiperarestas. `validation.json`, `historical-comparison.json`, `semantic-review.json` e `structural-review.json` registram as decisões e as lacunas individualmente. `semantic-reconciled.json` é a proposta de inventário seguinte.
+
+## Fase 5 — validação integrada
+
+A referência do ensaio local é `c8e7ec0`. O cenário A executa duas extrações completas dessa revisão e compara os hashes de A, B, do inventário e da revisão semântica de C, além dos três artefatos. Use um Python com as dependências do lock e um diretório novo fora do checkout.
+
+```powershell
+$dest = Join-Path $env:TEMP ('smartbird-evolution-' + [guid]::NewGuid().ToString('N'))
+python -B -m unittest discover -s tools/graphify -v
+python -B tools/graphify/validate_evolution.py --revision c8e7ec0 --output $dest
+```
+
+O ensaio usa clones Git locais descartáveis e commits destacados para os cenários B–Q. A consulta histórica continua disponível nesses clones. `evolution.json` agrega expectativas e observações. Cada cenário salva seu diagnóstico, código de saída, tempo, métricas da etapa alcançada e comparação com o candidato de referência. O delta de identidades é registrado quando há dois candidatos aprovados. Em falhas anteriores à composição, métricas e deltas ficam indisponíveis.
+
+Um link Markdown quebrado ainda falha na barreira de endpoints. Os IDs de arquivo ausente produzidos pelo Graphify têm o prefixo do snapshot temporário removido para tornar o diagnóstico portátil. A renomeação validada corrige os links no próprio commit descartável.
+
+### Continuidade do inventário
+
+Uma execução bloqueada depois da reconciliação exporta `semantic-pending.json` para revisão. Ele preserva o estado pendente, a prova original, a última prova verificada e a última revisão confirmada. Reusar esse inventário em outra execução mantém a barreira para afirmações anteriormente confirmadas. Quando o conteúdo sustentado retorna, a mesma identidade pode voltar ao conjunto confirmado. Em uma exclusão estrutural sem endpoint inequívoco em A+B, a perda de uma relação confirmada continua bloqueada. A remoção comprovada de todas as provas de uma afirmação permite invalidá-la e registra a justificativa.
+
+A futura publicação deve revisar o inventário reconciliado e gravá-lo junto aos três artefatos, em uma única revisão Git. Um manifesto de hashes dos blobs pode ligar o conjunto aprovado à revisão de fontes, enquanto o inventário conserva a proveniência histórica. Isso evita exigir que um arquivo contenha o SHA do próprio commit. O histórico dessas revisões preserva as transições anteriores; o inventário de cada execução mantém a prova original e a última verificada.
+
+### Workflow e comparação estrutural
+
+`graphify-test.yml` continua manual e somente leitura. A matriz Windows/Linux instala o lock em Python 3.14.7, roda a suíte e os ensaios A–Q e compara os hashes dos candidatos e dos intermediários da mesma revisão. O job Linux executa a validação em namespace sem rede depois da instalação. Os relatórios e os três artefatos de A são anexados à execução. Os clones de teste ficam no runner.
+
+A auditoria das pendências históricas pode ser repetida com `python -B tools/graphify/audit_phase5.py --prior <candidato-fase4> --current <candidato-HEAD> --output <auditoria.json>`. A comparação resolve diferenças de identidade por arquivo rastreado ou por ocorrência e endpoints, e registra representações alternativas separadamente. Destinos inferidos somente do nome continuam pendentes.

@@ -1,4 +1,4 @@
-name: Graphify — Validation Test
+name: Graphify — Validação integrada
 
 on:
   workflow_dispatch:
@@ -8,8 +8,15 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-latest]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,32 +25,69 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.14.7'
 
       - name: Install and verify Graphify
         run: |
-          python -m pip install 'graphifyy==0.9.126'
-          python -c 'from importlib.metadata import version; v = version("graphifyy"); print(v); assert v == "0.9.126", v'
+          python -m pip install -r tools/graphify/requirements.lock
+          python -m pip check
 
-      - name: Validate graph and Arduino firmware without network access
+      - name: Run unit tests and versioned evolution scenarios
         run: |
-          RESULTS="$RUNNER_TEMP/graphify-validation"
-          mkdir -p "$RESULTS"
-          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
-            env -i PATH="$PATH" LANG=C.UTF-8 \
-            "$(command -v python)" tools/graphify/validate_graphify.py "$RESULTS"
-
-      - name: Show validation summary
-        if: always()
-        run: |
-          if [ -f "$RUNNER_TEMP/graphify-validation/comparison.md" ]; then
-            cat "$RUNNER_TEMP/graphify-validation/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+          python_cmd=("$(command -v python)" -B)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python_cmd=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
+              env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 PYTHONUTF8=1 "${python_cmd[@]}")
           fi
+          "${python_cmd[@]}" -m unittest discover -s tools/graphify -v
+          "${python_cmd[@]}" tools/graphify/validate_evolution.py \
+            --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/graphify-validation" --jobs 3
 
       - name: Upload validation artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: graphify-validation
-          path: ${{ runner.temp }}/graphify-validation
-          if-no-files-found: error
+          name: graphify-validation-${{ runner.os }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/graphify-validation/evolution.json
+            ${{ runner.temp }}/graphify-validation/suite-error.json
+            ${{ runner.temp }}/graphify-validation/*/scenario.json
+            ${{ runner.temp }}/graphify-validation/*/validation.json
+            ${{ runner.temp }}/graphify-validation/A/graph.json
+            ${{ runner.temp }}/graphify-validation/A/graph.html
+            ${{ runner.temp }}/graphify-validation/A/GRAPH_REPORT.md
+
+  compare-platforms:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: graphify-validation-*
+          path: reports
+      - name: Compare canonical artifacts and deterministic intermediates
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          results = {}
+          for system in ("Linux", "Windows"):
+              candidate = Path("reports") / f"graphify-validation-{system}" / "A" / "validation.json"
+              run = json.loads(candidate.read_bytes())
+              if run["status"] != "passed" or run["revision"] != os.environ["GITHUB_SHA"]:
+                  raise SystemExit(f"{system}: candidate failed or revision mismatched")
+              repeated = run["reproducibility"]
+              if not repeated["identical"]:
+                  raise SystemExit(f"{system}: local reproducibility failed")
+              results[system] = {**repeated["first_intermediates"], **repeated["first"]}
+          left, right = (results[system] for system in ("Linux", "Windows"))
+          differences = sorted(name for name in left.keys() | right.keys() if left.get(name) != right.get(name))
+          if differences:
+              for name in differences:
+                  print(f"{name}: Linux={left.get(name)} Windows={right.get(name)}")
+              raise SystemExit("Canonical output differs across platforms")
+          print("All deterministic intermediates and candidate artifacts match on Windows and Linux.")
+          PY

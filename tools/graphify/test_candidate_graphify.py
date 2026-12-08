@@ -7,7 +7,7 @@ from pathlib import Path
 
 from compose_graphify import compose, projection
 from enrich_graphify import enrich
-from export_candidate import export, validate_html
+from export_candidate import export, historical_comparison, validate_html
 from semantic_store import sha
 from update_graphify import select_sources
 from validate_graphify import EXPORTS, SKETCHES
@@ -68,6 +68,29 @@ def add_relation(kind, native, enrichment, row=2, source="0-setup", target="0-lo
 
 
 class CompositionTests(unittest.TestCase):
+    def test_historical_aliases_require_a_matching_occurrence_and_endpoint(self):
+        nodes = [
+            {"id": "src", "label": "code()", "source_file": "firmware/test.ino"},
+            {"id": "lib", "label": "Bus.h", "scope": "external"},
+        ]
+        old_nodes = [nodes[0], {"id": "old", "label": "Bus.h", "entity_kind": "external_dependency"}]
+        historical = {"nodes": old_nodes, "hyperedges": [], "links": [
+            {"source": "src", "target": "old", "relation": "imports", "source_file": "firmware/test.ino",
+             "source_location": "L2"},
+            {"source": "src", "target": "old", "relation": "references", "source_file": "firmware/test.ino",
+             "source_location": "L3"},
+        ]}
+        candidate = {"nodes": nodes, "hyperedges": [], "links": [
+            {"source": "src", "target": "lib", "relation": "imports", "source_file": "firmware/test.ino",
+             "evidence": [{"path": "firmware/test.ino", "start": [2, 1]}]},
+            {"source": "src", "target": "lib", "relation": "references", "source_file": "firmware/test.ino",
+             "evidence": [{"path": "firmware/test.ino", "start": [4, 1]}]},
+        ]}
+        report = historical_comparison(candidate, historical, {"structural_endpoints": {},
+                                       "confirmed_ids": [], "records": {}}, {"suppressed": [], "warnings": []})
+        self.assertEqual(len(report["identity_aliases"]), 1)
+        self.assertEqual(report["historical_link_gaps"][0]["identity"][1], "references")
+
     def test_parallel_types_multiple_evidence_semantics_and_real_recursion(self):
         native, b, store, review, contents = fixture()
         add_relation("calls", native, b)
@@ -117,6 +140,17 @@ class CompositionTests(unittest.TestCase):
         graph, report = compose(native, "digest", b, store, review, baseline, contents.__getitem__)
         self.assertFalse(graph["hyperedges"])
         self.assertIn({"code": "semantic_continuity", "item": {"id": "he", "status": "unresolved"}},
+                      report["errors"])
+
+    def test_pending_record_cannot_clear_a_previous_confirmation(self):
+        native, b, store, review, contents = fixture()
+        store["records"]["fact"].update(validation="review_required", last_confirmed_revision="previous")
+        store["records"]["he"]["validation"] = "review_required"
+        review["confirmed_ids"] = []
+        for row in review["records"].values():
+            row["status"] = "review_required"
+        _, report = compose(native, "digest", b, store, review, store, contents.__getitem__)
+        self.assertIn({"code": "semantic_continuity", "item": {"id": "fact", "status": "review_required"}},
                       report["errors"])
 
     def test_structural_rules_html_hardware_and_corpus_exclusion(self):

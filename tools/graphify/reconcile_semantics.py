@@ -266,6 +266,11 @@ def reconcile(sources, store, native, enrichment):
         elif any("reference_updated" in g for g in groups) or "reference_updated" in linked.values():
             status, reason = "reference_updated", "verified_relocation_or_endpoint_update"
         updated["records"][key]["validation"] = status
+        if status in CONFIRMED:
+            updated["records"][key]["last_confirmed_revision"] = revision
+        elif record.get("last_confirmed_revision") or record["validation"] in CONFIRMED | {"imported"}:
+            updated["records"][key]["last_confirmed_revision"] = (
+                record.get("last_confirmed_revision") or store["revision"])
         results[key] = {"kind": record["kind"], "before": record["validation"], "status": status,
                         "reason": reason, "support": record["support"], "endpoints": linked}
         if record["kind"] == "hyperedge":
