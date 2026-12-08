@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from compose_graphify import compose, projection
 from enrich_graphify import enrich
@@ -67,6 +68,32 @@ def add_relation(kind, native, enrichment, row=2, source="0-setup", target="0-lo
 
 
 class CompositionTests(unittest.TestCase):
+    def test_export_writes_utf8_html_with_lf(self):
+        from graphify.exporters.html_large import to_large_html
+
+        native, enrichment, store, review, contents = fixture()
+        graph, validation = compose(native, "digest", enrichment, store, review, store, contents.__getitem__)
+        self.assertFalse(validation["errors"])
+
+        expected = b""
+
+        def render_with_crlf(view, communities, output_path, **options):
+            nonlocal expected
+            to_large_html(view, communities, output_path, **options)
+            html = Path(output_path)
+            data = html.read_text(encoding="utf-8")
+            expected = data.encode("utf-8")
+            html.write_bytes(data.replace("\n", "\r\n").encode("utf-8"))
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "export"
+            with patch("graphify.exporters.html_large.to_large_html", side_effect=render_with_crlf):
+                export(destination, graph, {"historical_hyperedges": []})
+            html = (destination / "graph.html").read_bytes()
+        self.assertFalse(b"\r\n" in html, "HTML contains CRLF")
+        self.assertIn("SmartBird — grafo candidato".encode("utf-8"), html)
+        self.assertEqual(html, expected)
+
     def test_historical_mapping_preserves_the_id_of_a_revised_semantic_claim(self):
         source = {"id": "workflow", "label": "graphify-test.yml"}
         historical_fact = {"id": "fact", "label": "Validation is offline"}

@@ -205,6 +205,8 @@ def export(directory, graph, comparison):
     html = directory / "graph.html"
     to_large_html(view, communities, str(html), community_labels=graph["graph"]["community_labels"],
                   title="SmartBird — grafo candidato")
+    # Graphify writes in text mode, which emits CRLF on Windows.
+    html.write_bytes(html.read_text(encoding="utf-8").encode("utf-8"))
     validate_html(html, graph)
     stats = metrics(graph)
     rows = ["# SmartBird — Grafo candidato", "", f"Revisão Git `{graph['built_at_commit']}`.", "",
