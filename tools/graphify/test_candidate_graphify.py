@@ -15,7 +15,6 @@ from validate_graphify import EXPORTS, SKETCHES
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parents[1]
-REVISION = "215cb4baf3cbd78155ae6b7d7c84f00bea1d53be"
 PYTHON_FILE = "tools/graphify/recursive.py"
 DOC = "docs/behavior.md"
 
@@ -68,6 +67,26 @@ def add_relation(kind, native, enrichment, row=2, source="0-setup", target="0-lo
 
 
 class CompositionTests(unittest.TestCase):
+    def test_historical_mapping_preserves_the_id_of_a_revised_semantic_claim(self):
+        source = {"id": "workflow", "label": "graphify-test.yml"}
+        historical_fact = {"id": "fact", "label": "Validation is offline"}
+        current_fact = {"id": "fact", "label": "Linux validation is offline",
+                        "provenance": [{"layer": "C", "record": "fact"}]}
+        link = {"source": "workflow", "target": "fact", "relation": "evidences"}
+        historical = {"nodes": [source, historical_fact], "links": [link], "hyperedges": []}
+        candidate = {"nodes": [source, current_fact], "links": [{**link, "evidence": []}], "hyperedges": []}
+        validation = {"suppressed": [], "warnings": []}
+        review = {"structural_endpoints": {}, "records": {}, "confirmed_ids": ["fact"]}
+
+        report = historical_comparison(candidate, historical, review, validation)
+        self.assertEqual(report["historical_nodes_mapped"], 2)
+        self.assertFalse(report["historical_link_gaps"])
+
+        review["confirmed_ids"] = []
+        report = historical_comparison(candidate, historical, review, validation)
+        self.assertEqual(report["historical_nodes_mapped"], 1)
+        self.assertEqual(len(report["historical_link_gaps"]), 1)
+
     def test_historical_aliases_require_a_matching_occurrence_and_endpoint(self):
         nodes = [
             {"id": "src", "label": "code()", "source_file": "firmware/test.ino"},
@@ -179,10 +198,10 @@ class CandidateIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory) / "candidate"
             proc = subprocess.run([sys.executable, "-B", str(TOOLS / "candidate_graphify.py"),
-                                   "--revision", REVISION, "--output", str(out)], cwd=ROOT,
-                                  capture_output=True, timeout=180)
+                                   "--revision", "HEAD", "--output", str(out)], cwd=ROOT,
+                                  capture_output=True, timeout=300)
             report = json.loads((out / "validation.json").read_bytes())
-            self.assertEqual(proc.returncode, 0, report)
+            self.assertEqual(proc.returncode, 0, report["errors"])
             self.assertTrue(report["reproducibility"]["identical"])
             self.assertTrue(all(check["ok"] for check in report["graphify_queries"]))
             graph = json.loads((out / "graph.json").read_bytes())

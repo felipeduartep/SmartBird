@@ -1,3 +1,4 @@
+
 """Build and validate a SmartBird graph candidate in an isolated output directory."""
 
 import argparse

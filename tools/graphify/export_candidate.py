@@ -35,11 +35,17 @@ def historical_comparison(graph, official, review, validation):
         if path and (node.get("entity_kind") == "file" or node["label"] == PurePosixPath(path).name):
             file_ids[path].append(node["id"])
     mapped = {}
+    confirmed = set(review["confirmed_ids"])
     for node in official["nodes"]:
         id_ = node["id"]
-        if id_ in current and (current[id_]["label"] == node["label"]
-                               or current[id_].get("qualified_name") == node.get("qualified_name")
-                               and node.get("qualified_name")):
+        candidate = current.get(id_)
+        if candidate and (
+            candidate["label"] == node["label"]
+            or node.get("qualified_name") and candidate.get("qualified_name") == node["qualified_name"]
+            or id_ in confirmed and any(
+                p["layer"] == "C" and p.get("record") == id_ for p in candidate.get("provenance", [])
+            )
+        ):
             mapped[id_] = id_
             continue
         resolved = review["structural_endpoints"].get(id_, {})

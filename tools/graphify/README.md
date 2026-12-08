@@ -177,4 +177,6 @@ A futura publicação deve revisar o inventário reconciliado e gravá-lo junto 
 
 `graphify-test.yml` continua manual e somente leitura. A matriz Windows/Linux instala o lock em Python 3.14.7, roda a suíte e os ensaios A–Q e compara os hashes dos candidatos e dos intermediários da mesma revisão. O job Linux executa a validação em namespace sem rede depois da instalação. Os relatórios e os três artefatos de A são anexados à execução. Os clones de teste ficam no runner.
 
+A revisão semântica do workflow em `8fb5309` preserva a identidade da afirmação histórica e delimita o isolamento de rede à validação no Linux. O inventário exige provas separadas da instalação pelo lock, da versão fixada e da execução no namespace. As seis referências substituídas permanecem no campo `supersedes` das provas revisadas.
+
 A auditoria das pendências históricas pode ser repetida com `python -B tools/graphify/audit_phase5.py --prior <candidato-fase4> --current <candidato-HEAD> --output <auditoria.json>`. A comparação resolve diferenças de identidade por arquivo rastreado ou por ocorrência e endpoints, e registra representações alternativas separadamente. Destinos inferidos somente do nome continuam pendentes.
