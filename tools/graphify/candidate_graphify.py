@@ -55,6 +55,20 @@ def verify_revision_artifacts(repository, revision, historical, validation):
             validation["errors"].append({"code": "revision_official_baseline_mismatch", "item": name})
 
 
+def verify_publication(repository, revision, official, publication, validation):
+    source = resolve_revision(repository, publication["revision"])
+    git(repository, "merge-base", "--is-ancestor", source, revision)
+    published = {name: git(repository, "cat-file", "blob", f"{revision}:graphify-out/{name}")
+                 for name in ARTIFACTS}
+    for name, data in published.items():
+        if sha(data) != publication["sha256"][name]:
+            validation["errors"].append({"code": "revision_official_baseline_mismatch", "item": name})
+        if data.replace(b"\r\n", b"\n") != official[name].replace(b"\r\n", b"\n"):
+            validation["errors"].append({"code": "official_baseline_mismatch", "item": name})
+    if json.loads(published["graph.json"])["built_at_commit"] != source:
+        validation["errors"].append({"code": "publication_source_mismatch", "item": source})
+
+
 def isolated_env(home):
     home.mkdir()
     env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR") if key in os.environ}
@@ -145,11 +159,16 @@ def run(repository, revision, output, semantic):
     original = official_files(repository)
     baseline = read_json(semantic)
     baseline_ref = resolve_revision(repository, baseline["baseline"]["artifact_revision"])
-    historical = git_history(repository, baseline_ref, original, validation)
-    verify_revision_artifacts(repository, revision, historical, validation)
-    if sha(historical["graph.json"]) != baseline["baseline"]["graph_sha256"]:
+    if "publication" in baseline:
+        verify_publication(repository, revision, original, baseline["publication"], validation)
+        historical_graph = git(repository, "cat-file", "blob", f"{baseline_ref}:graphify-out/graph.json")
+    else:
+        historical = git_history(repository, baseline_ref, original, validation)
+        verify_revision_artifacts(repository, revision, historical, validation)
+        historical_graph = historical["graph.json"]
+    if sha(historical_graph) != baseline["baseline"]["graph_sha256"]:
         validation["errors"].append({"code": "semantic_baseline_digest_mismatch", "item": baseline_ref})
-    history = json.loads(historical["graph.json"])
+    history = json.loads(historical_graph)
     store = None
     if baseline.get("layer") != "semantic" or baseline.get("schema_version") != 1:
         validation["errors"].append({"code": "invalid_semantic_baseline", "item": baseline_ref})

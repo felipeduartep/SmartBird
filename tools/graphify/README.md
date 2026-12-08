@@ -123,7 +123,7 @@ Em `35c79b2`, com a política normal, a saída bruta incluiu 568 nós e 1.274 re
 
 ## Fase 4
 
-O inventário permanente fica em `tools/graphify/data/semantic.json`. Ele contém as afirmações e evidências originadas da base oficial `373b85c` e os estados verificados na Fase 3. O arquivo usa uma entrada por linha nas coleções principais para facilitar a revisão pelo Git. O diretório `tools/graphify/data/` fica fora do corpus estrutural pela seleção de blobs e pela regra de `.graphifyignore` usada pelo CLI do Graphify. Os relatórios e a versão reconciliada de cada execução ficam no diretório de saída, fora do checkout. Promova um inventário reconciliado a base persistente somente após a revisão das mudanças e dos estados.
+O inventário permanente fica em `tools/graphify/data/semantic.json`. Ele conserva as afirmações e evidências originadas da base oficial `373b85c` e os estados verificados nas reconciliações. O diretório `tools/graphify/data/` fica fora do corpus estrutural pela seleção de blobs e pela regra de `.graphifyignore` usada pelo CLI do Graphify. Os relatórios e a versão reconciliada de cada execução ficam no diretório de saída, fora do checkout. A promoção exige um candidato aprovado pelas barreiras de publicação.
 
 Execute com o ambiente fixado nas fases anteriores. O argumento `--revision` deve nomear a revisão das fontes no Git. O valor abaixo reproduz a validação desta fase; o motor e o inventário são lidos do checkout que executa o comando.
 
@@ -171,7 +171,7 @@ Um link Markdown quebrado ainda falha na barreira de endpoints. Os IDs de arquiv
 
 Uma execução bloqueada depois da reconciliação exporta `semantic-pending.json` para revisão. Ele preserva o estado pendente, a prova original, a última prova verificada e a última revisão confirmada. Reusar esse inventário em outra execução mantém a barreira para afirmações anteriormente confirmadas. Quando o conteúdo sustentado retorna, a mesma identidade pode voltar ao conjunto confirmado. Em uma exclusão estrutural sem endpoint inequívoco em A+B, a perda de uma relação confirmada continua bloqueada. A remoção comprovada de todas as provas de uma afirmação permite invalidá-la e registra a justificativa.
 
-A futura publicação deve revisar o inventário reconciliado e gravá-lo junto aos três artefatos, em uma única revisão Git. Um manifesto de hashes dos blobs pode ligar o conjunto aprovado à revisão de fontes, enquanto o inventário conserva a proveniência histórica. Isso evita exigir que um arquivo contenha o SHA do próprio commit. O histórico dessas revisões preserva as transições anteriores; o inventário de cada execução mantém a prova original e a última verificada.
+A publicação grava o inventário reconciliado e os três artefatos em um único commit. O campo `publication` liga os hashes dos artefatos à revisão de fontes validada, enquanto `baseline` continua apontando para a referência histórica. A próxima validação verifica os blobs da publicação e usa o inventário permanente para reconciliar as provas.
 
 ### Workflow e comparação estrutural
 
@@ -180,3 +180,13 @@ A futura publicação deve revisar o inventário reconciliado e gravá-lo junto 
 A revisão semântica do workflow em `8fb5309` preserva a identidade da afirmação histórica e delimita o isolamento de rede à validação no Linux. O inventário exige provas separadas da instalação pelo lock, da versão fixada e da execução no namespace. As seis referências substituídas permanecem no campo `supersedes` das provas revisadas.
 
 A auditoria das pendências históricas pode ser repetida com `python -B tools/graphify/audit_phase5.py --prior <candidato-fase4> --current <candidato-HEAD> --output <auditoria.json>`. A comparação resolve diferenças de identidade por arquivo rastreado ou por ocorrência e endpoints, e registra representações alternativas separadamente. Destinos inferidos somente do nome continuam pendentes.
+
+### Atualização automática na main
+
+O workflow definitivo roda em mudanças do corpus na `main` e aceita disparo manual. O job de leitura executa duas extrações isoladas e envia o candidato e os relatórios ao Actions. Em caso de bloqueio semântico, consulte os IDs em `validation.json` e as provas, arquivos e linhas em `semantic-review.json`; `semantic-pending.json` preserva a investigação para revisão. Alterações exclusivas nos derivados e no inventário ficam fora dos gatilhos automáticos.
+
+Antes da integração, use um PR da branch de automação para a `main` para executar o job de leitura. O disparo manual fica disponível depois que o workflow existir na branch padrão. Deixe `publish` desmarcado para gerar apenas o candidato. O workflow experimental continua disponível para a comparação Windows/Linux.
+
+Um mantenedor deve verificar as regras da `main` e as permissões do Actions antes de definir a variável de repositório `GRAPHIFY_PUBLISH_MODE=direct`. Com a variável habilitada, o job de escrita usa o `GITHUB_TOKEN` para publicar os quatro arquivos por fast-forward. A revisão validada precisa coincidir com a ponta remota durante o push. Se o corpus e o inventário já estiverem publicados, o job encerra sem commit.
+
+Se a proteção exigir PR, mantenha a publicação direta desabilitada. Use a pasta `publication/` do artefato aprovado para abrir um PR contendo os quatro arquivos sobre o SHA validado. Confira a atualidade da base antes de integrar e regenere o pacote se a `main` avançar. A criação automática desse PR exigiria `pull-requests: write`, autorização do Actions para criar PRs e cumprimento das revisões e verificações da branch.
