@@ -327,6 +327,8 @@ input[type="checkbox"] { accent-color: var(--sb-primary); width: 1.1rem; height:
 .login-intro { display: grid; gap: .55rem; margin-bottom: .8rem; }
 .login-intro h1 { font-size: clamp(1.9rem, 3vw, 2.55rem); }
 .login-intro p { color: var(--ink-muted); font-size: .95rem; }
+.login-controls { display: grid; gap: .65rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.login-hint { font-size: .875rem; }
 .password-field { position: relative; }
 .password-field input { padding-inline-end: 52px; }
 .password-field button { position: absolute; top: 50%; right: 2px; translate: 0 -50%; }

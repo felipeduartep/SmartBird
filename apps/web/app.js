@@ -6,7 +6,8 @@
   const CONFIG_DEFAULTS = {
     host: 'x1901c96.ala.eu-central-1.emqxsl.com', port: 8084, path: '/mqtt', deviceId: 'gaiola01'
   };
-  const STORAGE_KEY = 'smartbird.connection.v1';
+  const LEGACY_STORAGE_KEY = 'smartbird.connection.v1';
+  const STORAGE_KEY = 'smartbird.connection.v2';
   const MAX_PAYLOAD_BYTES = 1024;
   const MAX_SCHEDULE_TIMES = 4;
   const SECONDS_PER_HOUR = 3600;
@@ -67,6 +68,11 @@
   };
   const $ = (id) => document.getElementById(id);
   const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const validBrokerSettings = ({ host, port, path, deviceId }) =>
+    typeof host === 'string' && /^[a-z\d.-]+$/i.test(host) &&
+    Number.isInteger(port) && port >= 1 && port <= 65535 &&
+    typeof path === 'string' && /^\/[^\s#]*$/.test(path) &&
+    typeof deviceId === 'string' && /^[a-z\d_-]+$/i.test(deviceId);
   const isTime = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   const isScheduleSlot = (value) => isTime(value) && /:(00|30)$/.test(value);
   const isFirmwareTargetWeight = (value) => Number.isFinite(value) && value >= 1 && value <= 500;
@@ -199,13 +205,13 @@
     },
     connect() {
       const options = AppState.settings;
+      if (!options) return;
       let client;
       try {
-        if (!window.Paho?.MQTT) throw new Error('O cliente MQTT não carregou. Verifique o acesso ao CDN e tente novamente.');
         const clientId = 'SmartBird-Web-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0');
         client = new Paho.MQTT.Client(options.host, options.port, options.path, clientId);
         this.client = client;
-        client.onConnectionLost = (result) => this.failure(client, result.errorMessage);
+        client.onConnectionLost = () => this.failure(client);
         client.onMessageArrived = (message) => {
           if (client !== this.client || message.destinationName !== this.topic('status')) return;
           response_handler.receive(message.payloadString, message.destinationName, 'MQTT', message.retained);
@@ -225,16 +231,16 @@
                   }
                   this.connected(client);
                 },
-                onFailure: (result) => this.failure(client, result.errorMessage)
+                onFailure: () => this.failure(client)
               });
-            } catch (error) {
-              this.failure(client, error.message);
+            } catch {
+              this.failure(client);
             }
           },
-          onFailure: (result) => this.failure(client, result.errorMessage)
+          onFailure: () => this.failure(client)
         });
-      } catch (error) {
-        this.failure(client, error.message);
+      } catch {
+        this.failure(client);
       }
     },
     connected(client) {
@@ -251,7 +257,7 @@
       if (firstConnection) $('dashboard-title').focus();
       //if (!diagnostics.active?.()) this.initialize();
     },
-    failure(client, details) {
+    failure(client, message = 'Falha na conexão com o EMQX. Verifique as credenciais e as configurações do broker.') {
       if (client && client !== this.client) return;
       this.closeClient();
       if (AppState.signedIn) {
@@ -268,8 +274,7 @@
         this.retryTimer = setTimeout(() => this.connect(), delay);
       } else {
         AppState.connection = 'offline';
-        const message = 'Falha na conexão com o EMQX. Verifique as credenciais e as configurações do broker.';
-        $('login-error').textContent = details ? message + ' ' + details : message;
+        $('login-error').textContent = message;
         $('login-error').hidden = false;
         AppState.settings = null;
       }
@@ -277,10 +282,11 @@
     },
     closeClient() {
       clearTimeout(this.retryTimer);
+      this.retryTimer = null;
       this.initialization += 1;
       const client = this.client;
       this.client = null;
-      if (client?.isConnected()) client.disconnect();
+      try { client?.disconnect(); } catch { /* O cliente pode já estar desconectado. */ }
     },
     async initialize() {
       const token = ++this.initialization;
@@ -1407,6 +1413,7 @@
     render() {
       $('login').hidden = AppState.signedIn;
       $('dashboard-app').hidden = !AppState.signedIn;
+      // A disponibilidade inicial continua sob controle do fieldset de login.
       $('connect').disabled = AppState.connection === 'connecting';
       $('connect-label').textContent = AppState.connection === 'connecting' ? 'Conectando ao EMQX…' : 'Conectar à gaiola';
       if (!AppState.signedIn) {
@@ -1528,35 +1535,40 @@
       this.renderControls();
     },
     rememberAccess() {
+      if (!$('login-form').elements.remember.checked) {
+        this.forgetAccess();
+        return;
+      }
+      const { host, port, path, deviceId } = AppState.settings;
       try {
-        if (AppState.settings.remember) localStorage.setItem(STORAGE_KEY, JSON.stringify(AppState.settings));
-        else localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ host, port, path, deviceId }));
       } catch {
-        if (AppState.settings.remember) ToastService.show('Acesso não salvo', 'O navegador não permitiu armazenar as credenciais.', 'warning');
+        ToastService.show('Configurações não salvas', 'O navegador não permitiu lembrar as configurações da gaiola.', 'warning');
       }
     },
+    forgetAccess() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch { /* O armazenamento pode estar bloqueado. */ }
+    },
     restoreAccess(form) {
+      try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch { /* O armazenamento pode estar bloqueado. */ }
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (!isRecord(saved) || saved.remember !== true) return;
-        for (const key of ['username', 'password', 'host', 'port', 'path', 'deviceId']) {
-          if (typeof saved[key] === 'string' || typeof saved[key] === 'number') form.elements[key].value = saved[key];
-        }
+        if (!isRecord(saved) || !validBrokerSettings(saved)) return;
+        const { host, port, path, deviceId } = saved;
+        for (const [name, value] of Object.entries({ host, port, path, deviceId })) form.elements[name].value = value;
         form.elements.remember.checked = true;
       } catch { /* O armazenamento pode estar indisponível. */ }
     },
     submitLogin(event) {
       event.preventDefault();
-      if (AppState.connection === 'connecting') return;
+      if ($('login-controls').disabled || AppState.signedIn || AppState.connection === 'connecting') return;
       const values = new FormData(event.currentTarget);
       const settings = {
-        username: values.get('username').trim(), password: values.get('password'), remember: values.has('remember'),
+        username: values.get('username').trim(), password: values.get('password'),
         host: values.get('host').trim(), port: Number(values.get('port')), path: values.get('path').trim(),
         deviceId: values.get('deviceId').trim()
       };
-      if (!settings.username || !settings.password || !/^[a-z\d.-]+$/i.test(settings.host) ||
-        !Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535 ||
-        !/^\/[^\s#]*$/.test(settings.path) || !/^[a-z\d_-]+$/i.test(settings.deviceId)) {
+      if (!settings.username || !settings.password || !validBrokerSettings(settings)) {
         $('login-error').textContent = 'Verifique os campos. Use um domínio sem protocolo ou porta, um path iniciado por / e um ID de dispositivo válido.';
         $('login-error').hidden = false;
         return;
@@ -1585,7 +1597,7 @@
       $('show-password').setAttribute('aria-pressed', 'false');
       $('show-password').setAttribute('aria-label', 'Mostrar senha');
       $('show-password').querySelector('i').className = 'fa-solid fa-eye';
-      try { localStorage.removeItem(STORAGE_KEY); } catch { /* O armazenamento pode estar bloqueado. */ }
+      this.forgetAccess();
       this.render();
       $('username').focus();
     },
@@ -1594,6 +1606,9 @@
       for (const [name, value] of Object.entries(CONFIG_DEFAULTS)) form.elements[name].value = value;
       this.restoreAccess(form);
       form.addEventListener('submit', (event) => this.submitLogin(event));
+      form.elements.remember.addEventListener('change', (event) => {
+        if (!event.currentTarget.checked) this.forgetAccess();
+      });
       // Revela os campos avançados quando a validação nativa encontra um campo inválido.
       form.addEventListener('invalid', (event) => {
         const details = event.target.closest('details');
@@ -1651,6 +1666,12 @@
       $('events-dialog').addEventListener('close', () => event_handler.review());
       diagnostics.mount?.();
       this.render();
+      if (typeof window.Paho?.MQTT?.Client === 'function' && typeof window.Paho.MQTT.Message === 'function') {
+        const controls = $('login-controls');
+        controls.disabled = false;
+        controls.inert = false;
+        $('login-unavailable').hidden = true;
+      }
     }
   };
 

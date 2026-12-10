@@ -24,7 +24,7 @@ Para cadastrar ou ajustar um horário no visor, abra **Próxima Ação** com OK.
 
 ## Usar o painel web
 
-Abra o endereço do painel fornecido pela equipe ou o link na página de apresentação. Use a conta de acesso fornecida e o identificador do equipamento. Em computador compartilhado, deixe desmarcada a opção de lembrar o acesso. O painel precisa de conexão com o serviço de mensagens. O visor físico continua útil sem internet.
+Abra o endereço do painel fornecido pela equipe ou o link na página de apresentação. Use a conta de acesso fornecida e o identificador do equipamento. Em computador compartilhado, deixe desmarcada a opção **Lembrar configurações da gaiola neste dispositivo**. O painel precisa de conexão com o serviço de mensagens. O visor físico continua útil sem internet.
 
 1. Após entrar, confirme qual equipamento está selecionado e se o aviso **Simulador ativo** está ausente. Com esse aviso, as leituras e ações se referem a um teste.
 2. Atualize o painel e confira a hora da última leitura. Se o relógio estiver incorreto, confira a hora do computador ou celular antes de usar a opção de sincronizar.
