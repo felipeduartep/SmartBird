@@ -45,6 +45,6 @@ Depois de entrar no painel, habilite o simulador em **Diagnóstico** quando não
 
 ## Execução, publicação e acesso
 
-Sirva o painel a partir de `apps/web` por HTTP estático. Na Vercel, configure esse diretório como raiz do projeto do painel e `apps/landing-page` como raiz do site de apresentação. Faça o teste de login e assinatura a partir do endereço efetivamente publicado. Navegar pelo HTML ou pela landing page não testa a conexão WSS. Comandos locais e verificações de publicação ficam nos [READMEs do painel](../apps/web/README.md) e [da landing page](../apps/landing-page/README.md).
+Publique os arquivos estáticos de `apps/web` em HTTPS. Na Vercel, configure esse diretório como raiz do projeto do painel e `apps/landing-page` como raiz do site de apresentação. Faça o teste de login e assinatura a partir do endereço efetivamente publicado. Os READMEs descrevem o teste local e as verificações de publicação. [Painel](../apps/web/README.md) · [Landing page](../apps/landing-page/README.md)
 
-A opção de lembrar o acesso salva as configurações, incluindo a senha, em `localStorage` na chave `smartbird.connection.v1`. Evite usá-la em computador compartilhado. O navegador precisa carregar as dependências de CDN. A autorização para os tópicos é responsabilidade do broker. Botões desabilitados e validações no JavaScript auxiliam a operação, mas não substituem essa autorização.
+A opção **Lembrar configurações da gaiola neste dispositivo** guarda o endereço WSS e o ID da gaiola. O painel usa as credenciais em memória durante a sessão. Consulte o [guia do painel](../apps/web/README.md#acesso-à-gaiola) para os detalhes de acesso e a matriz de permissões que o broker deve aplicar.
