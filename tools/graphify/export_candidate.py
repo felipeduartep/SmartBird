@@ -25,7 +25,7 @@ def metrics(graph):
     }
 
 
-def historical_comparison(graph, official, review, validation):
+def historical_comparison(graph, official, review, validation, prior_ids=None):
     current = {n["id"]: n for n in graph["nodes"]}
     lookup = defaultdict(list)
     file_ids = defaultdict(list)
@@ -124,9 +124,13 @@ def historical_comparison(graph, official, review, validation):
                                      in {"unresolved", "review_required"} and key in review["confirmed_ids"]),
         "updated_semantic": sorted(key for key, rec in review["records"].items()
                                     if rec["status"] == "reference_updated"),
-        "new_semantic": [],
+        "new_semantic": sorted(confirmed - prior_ids) if prior_ids is not None else [],
+        "confirmed_semantic": len(confirmed),
         "pending_semantic": {key: rec["status"] for key, rec in review["records"].items()
-                             if key not in review["confirmed_ids"]},
+                             if rec["status"] in {"review_required", "unresolved"}},
+        "invalidated_semantic": {key: {"reason": rec.get("reason"),
+                                       "successor": rec.get("retirement", {}).get("successor")}
+                                 for key, rec in review["records"].items() if rec["status"] == "invalidated"},
         "corrected_native_occurrences": validation["suppressed"],
         "justified_removals": [w for w in validation["warnings"] if w["code"] == "justified_semantic_removal"],
         "historical_hyperedges": [{"id": he["id"], "label": he["label"],
@@ -217,6 +221,13 @@ def export(directory, graph, comparison):
         rows.append(f"| {label} | {item['nodes']} | {item['links']} | {item['hyperedges']} |")
     rows.extend(["", "Os recortes induzidos omitem relações com endpoints fora do recorte.",
                  f"O grafo completo tem {stats['parallel_pairs']} pares dirigidos com múltiplos tipos de relação.",
+                 "", "## Cobertura semântica", "",
+                 "| Estado | Registros |", "| --- | ---: |",
+                 f"| Confirmados | {comparison.get('confirmed_semantic', 0)} |",
+                 f"| Novos confirmados | {len(comparison.get('new_semantic', []))} |",
+                 f"| Pendentes de revisão | {len(comparison.get('pending_semantic', {}))} |",
+                 f"| Invalidados ou substituídos | {len(comparison.get('invalidated_semantic', {}))} |",
+                 "", "O inventário semântico mantém o histórico e as pendências. O grafo inclui os registros confirmados.",
                  "", "## Hiperarestas históricas", ""])
     for he in comparison["historical_hyperedges"]:
         rows.append(f"- {he['label']} — `{he['status']}`.")

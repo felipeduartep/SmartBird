@@ -14,6 +14,8 @@ from validate_graphify import SKETCHES
 SCOPES = ("firmware", "web", "documentation", "infrastructure", "tests", "external", "conceptual")
 DOMAIN = {"firmware", "web", "documentation", "conceptual"}
 IMPORTS = {"imports", "imports_from", "re_exports"}
+SEMANTIC_PENDING = {"review_required", "unresolved"}
+PENDING_REASONS = {"relevant_evidence_or_endpoint_needs_review", "missing_support_or_structural_endpoint"}
 SECRET = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9]{25,}|AKIA[A-Z0-9]{16}|"
     r"sk-(?:proj-)?[A-Za-z0-9_-]{20,})\b|https?://[^/\s@:]+:[^/\s@]+@|"
@@ -350,23 +352,47 @@ def compose(native, native_sha256, enrichment, store, review, baseline, read_blo
         rid for rid, rec in review["records"].items() if rec["status"] in CONFIRMED
     }:
         validation.error("confirmed_id_set_mismatch", revision)
-    for key, historical in baseline["records"].items():
-        status = review["records"].get(key, {}).get("status")
-        if key not in store["records"] or status is None:
+    validation.errors.extend(review.get("integrity_errors", []))
+    pending = []
+    for key in sorted(baseline["records"].keys() | store["records"].keys()):
+        historical = baseline["records"].get(key, {})
+        record = store["records"].get(key)
+        outcome = review["records"].get(key)
+        if record is None or outcome is None:
             validation.error("missing_baseline_record", key)
-        elif key not in confirmed and (historical.get("last_confirmed_revision")
-                                       or historical["validation"] in CONFIRMED | {"imported"}
-                                       or historical["kind"] == "hyperedge") and status != "invalidated":
-            validation.error("semantic_continuity", {"id": key, "status": status})
+            continue
+        kind = record["kind"]
+        endpoints = record["endpoints"]
+        if (kind not in {"node", "relation", "hyperedge"}
+                or kind == "node" and endpoints
+                or kind == "relation" and (len(endpoints) != 2 or len(set(endpoints)) != 2)
+                or kind == "hyperedge" and (len(endpoints) < 2 or len(set(endpoints)) != len(endpoints))
+                or not record["support"] or not all(record["support"])):
+            validation.error("invalid_semantic_record", key)
+            continue
+        status = outcome["status"]
+        reason = outcome.get("reason")
+        if record["validation"] != status:
+            validation.error("semantic_status_mismatch", key)
+        previous = historical.get("last_confirmed_revision")
+        if status not in CONFIRMED and previous and record.get("last_confirmed_revision") != previous:
+            validation.error("semantic_confirmation_lost", key)
+        if status in SEMANTIC_PENDING and reason in PENDING_REASONS:
+            pending.append({"id": key, "kind": kind, "status": status, "reason": reason,
+                            "support": outcome["support"], "endpoints": outcome["endpoints"]})
         elif status == "invalidated":
-            decision = review["records"][key]
             failure = any(group and all(review["evidence"].get(ev, {}).get("status") == "invalidated"
-                                        for ev in group) for group in decision["support"])
-            removed_endpoint = any(state == "invalidated" for state in decision["endpoints"].values())
-            if not (failure or removed_endpoint):
+                                        for ev in group) for group in outcome["support"])
+            removed_endpoint = any(state == "invalidated" for state in outcome["endpoints"].values())
+            retirement = outcome.get("retirement")
+            retired = (reason == "explicit_semantic_retirement" and retirement
+                       and retirement == record.get("retirement"))
+            if not (failure or removed_endpoint or retired):
                 validation.error("unjustified_semantic_removal", key)
             else:
                 validation.warnings.append({"code": "justified_semantic_removal", "item": key})
+        elif status not in CONFIRMED:
+            validation.error("semantic_continuity", {"id": key, "status": status, "reason": reason})
     for key in sorted(set(confirmed), key=lambda rid: (store["records"].get(rid, {}).get("kind") != "node", rid)):
         record = store["records"].get(key)
         if record is None or record["validation"] not in CONFIRMED:
@@ -435,6 +461,10 @@ def compose(native, native_sha256, enrichment, store, review, baseline, read_blo
     for key, entry in links.items():
         if key[0] not in nodes or key[2] not in nodes:
             validation.error("dangling_relation", key)
+            validation.errors[-1].update(
+                missing_endpoints=sorted({key[0], key[2]} - nodes.keys()),
+                locations=sorted({f"{proof['path']}:{proof['start'][0]}" for proof in entry["evidence"]}),
+            )
         if key[0] == key[2] and not any(p["layer"] == "A" for p in entry["provenance"]) and not any(
             candidate[0] == key for candidate in recursive
         ):
@@ -463,6 +493,8 @@ def compose(native, native_sha256, enrichment, store, review, baseline, read_blo
     validation.errors.extend(find_privacy_issues(baseline, "$semantic_baseline"))
     return graph, {
         "errors": validation.errors, "warnings": validation.warnings,
+        "semantic_status": "pending" if pending else "complete",
+        "semantic_pending": pending,
         "suppressed": [
             {"native_edge": index, "identity": edge_key(native["edges"][index]),
              "corrections": [{"operation": ix, **{key: enrichment["operations"][ix][key]

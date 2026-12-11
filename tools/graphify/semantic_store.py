@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import subprocess
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -64,6 +65,14 @@ class GitSources:
 
     def corpus(self, revision):
         return select_sources(self.raw_tree(revision))
+
+    @lru_cache
+    def is_ancestor(self, older, newer):
+        try:
+            git(self.root, "merge-base", "--is-ancestor", older, newer)
+        except subprocess.CalledProcessError:
+            return False
+        return True
 
     @lru_cache
     def lines(self, blob):

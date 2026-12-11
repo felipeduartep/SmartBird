@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from enrich_graphify import enrich
+from enrich_graphify import enrich, enrich_revision
 from update_graphify import git
 from validate_graphify import EXPORTS, SKETCHES
 
@@ -35,6 +35,51 @@ def named_edges(result):
     names = identities(result)
     return {(names.get(src, src), rel, names.get(dst, dst)) for src, rel, dst in
             (op["identity"] for op in operations(result, "add_edge"))}
+
+
+class RepositoryResourceTests(unittest.TestCase):
+    def test_tracked_txt_links_repair_native_references_and_reuse_file_nodes(self):
+        path = "apps/web/vendor/README.md"
+        edl = "apps/web/vendor/EDL-1.0.txt"
+        epl = "apps/web/vendor/EPL-1.0.txt"
+        inputs = {path: b"[EDL](EDL-1.0.txt) [EPL](EPL-1.0.txt)\n[Missing](missing.txt)\n",
+                  edl: b"EDL license\n", epl: b"EPL license\n"}
+        blobs = {name: hashlib.sha256(raw).hexdigest() for name, raw in inputs.items()}
+        native = {"revision": "fixture", "input_blobs": blobs, "extract_targets": [path],
+                  "nodes": [{"id": "readme", "label": "README.md", "source_file": path},
+                            {"id": "existing-epl", "label": "EPL-1.0.txt", "source_file": epl}],
+                  "edges": [{"source": "readme", "relation": "references", "target": target,
+                             "source_file": path, "source_location": location}
+                            for target, location in [("apps_web_vendor_edl_1_0", "L1"),
+                                                     ("apps_web_vendor_epl_1_0", "L1"),
+                                                     ("missing_file:apps_web_vendor_missing_txt", "L2")]]}
+        result = enrich_revision(native, {blobs[name]: raw for name, raw in inputs.items()}.__getitem__)
+        [new_file] = operations(result, "add_node")
+        self.assertEqual(new_file["value"]["source_file"], edl)
+        self.assertEqual(new_file["evidence"], [{"path": edl, "blob": blobs[edl], "mode": "whole_blob",
+                                                "sha256": hashlib.sha256(inputs[edl]).hexdigest()}])
+
+        removed = {tuple(op["native_refs"]): op for op in operations(result, "suppress_edge")}
+        self.assertEqual(set(removed), {("edge:0",), ("edge:1",)})
+        added = {tuple(op["identity"]): op for op in operations(result, "add_edge")}
+        for ref, dest in (("edge:0", new_file["identity"]), ("edge:1", "existing-epl")):
+            replacement = added["readme", "references", dest]
+            self.assertIn(ref, replacement["native_refs"])
+            self.assertEqual(replacement["rule"], removed[(ref,)]["rule"])
+            self.assertEqual(replacement["evidence"][0], removed[(ref,)]["evidence"][0])
+
+    def test_colliding_markdown_targets_at_the_same_site_are_not_guessed(self):
+        path = "apps/web/vendor/README.md"
+        license_path = "apps/web/vendor/LICENSE.txt"
+        inputs = {path: b"[Missing](LICENSE.md) [License](LICENSE.txt)\n", license_path: b"License\n"}
+        blobs = {name: hashlib.sha256(raw).hexdigest() for name, raw in inputs.items()}
+        native = {"revision": "fixture", "input_blobs": blobs, "extract_targets": [path],
+                  "nodes": [{"id": "readme", "label": "README.md", "source_file": path}],
+                  "edges": [{"source": "readme", "relation": "references", "target": "apps_web_vendor_license",
+                             "source_file": path, "source_location": "L1"}]}
+        result = enrich_revision(native, {blobs[name]: raw for name, raw in inputs.items()}.__getitem__)
+        self.assertFalse(operations(result, "suppress_edge"))
+        self.assertTrue(all(op["value"]["relation"] == "cites" for op in operations(result, "add_edge")))
 
 
 class JavaScriptTests(unittest.TestCase):

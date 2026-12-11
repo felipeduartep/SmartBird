@@ -1,3 +1,4 @@
+import copy
 import json
 import subprocess
 import sys
@@ -6,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from candidate_graphify import verify_inventory_history
 from compose_graphify import compose, projection
 from enrich_graphify import enrich
 from export_candidate import export, historical_comparison, validate_html
@@ -68,6 +70,33 @@ def add_relation(kind, native, enrichment, row=2, source="0-setup", target="0-lo
 
 
 class CompositionTests(unittest.TestCase):
+    def test_inventory_edits_must_keep_historical_records_and_proofs(self):
+        _, _, previous, _, _ = fixture()
+        previous["records"]["fact"]["last_confirmed_revision"] = "checked"
+        revised = copy.deepcopy(previous)
+        revised["records"].pop("he")
+        revised["records"]["fact"].pop("last_confirmed_revision")
+        revised["evidence"]["proof"]["content_sha256"] = "replacement"
+        validation = {"errors": []}
+        verify_inventory_history(revised, previous, validation)
+        self.assertCountEqual(
+            [(row["code"], row["item"]["id"]) for row in validation["errors"]],
+            [("missing_inventory_history", "he"), ("changed_inventory_history", "fact"),
+             ("changed_inventory_history", "proof")],
+        )
+
+    def test_revised_proof_retains_exact_archived_evidence(self):
+        _, _, previous, _, _ = fixture()
+        obsolete = previous["evidence"]["proof"]
+        revised = copy.deepcopy(previous)
+        revised["evidence"] = {"successor": {"supersedes": {"proof": copy.deepcopy(obsolete)}}}
+        validation = {"errors": []}
+        verify_inventory_history(revised, previous, validation)
+        self.assertFalse(validation["errors"])
+        revised["evidence"]["successor"]["supersedes"]["proof"]["content_sha256"] = "changed"
+        verify_inventory_history(revised, previous, validation)
+        self.assertEqual(validation["errors"][0]["code"], "missing_inventory_history")
+
     def test_export_writes_utf8_html_with_lf(self):
         from graphify.exporters.html_large import to_large_html
 
@@ -177,27 +206,58 @@ class CompositionTests(unittest.TestCase):
         self.assertTrue({"revision_mismatch", "dangling_relation", "evidence_hash_mismatch"} <=
                         {e["code"] for e in report["errors"]})
 
-    def test_pending_approved_semantic_is_excluded_and_blocks_approval(self):
+    def test_pending_approved_semantic_is_excluded_without_blocking_approval(self):
         native, b, store, review, contents = fixture()
-        import copy
         baseline = copy.deepcopy(store)
-        store["records"]["he"]["validation"] = review["records"]["he"]["status"] = "unresolved"
-        review["confirmed_ids"] = ["fact"]
+        for key, row in review["records"].items():
+            row.update(status="review_required", reason="relevant_evidence_or_endpoint_needs_review")
+            store["records"][key].update(validation=row["status"], last_confirmed_revision="revision")
+        review["evidence"]["proof"].update(status="review_required", reason="evidence_content_changed")
+        review["confirmed_ids"] = []
         graph, report = compose(native, "digest", b, store, review, baseline, contents.__getitem__)
         self.assertFalse(graph["hyperedges"])
-        self.assertIn({"code": "semantic_continuity", "item": {"id": "he", "status": "unresolved"}},
-                      report["errors"])
+        self.assertNotIn("fact", {n["id"] for n in graph["nodes"]})
+        self.assertFalse(report["errors"])
+        self.assertEqual(report["semantic_status"], "pending")
+        self.assertEqual([row["id"] for row in report["semantic_pending"]], ["fact", "he"])
 
     def test_pending_record_cannot_clear_a_previous_confirmation(self):
         native, b, store, review, contents = fixture()
-        store["records"]["fact"].update(validation="review_required", last_confirmed_revision="previous")
-        store["records"]["he"]["validation"] = "review_required"
+        store["records"]["fact"]["last_confirmed_revision"] = "previous"
+        baseline = copy.deepcopy(store)
         review["confirmed_ids"] = []
-        for row in review["records"].values():
-            row["status"] = "review_required"
-        _, report = compose(native, "digest", b, store, review, store, contents.__getitem__)
-        self.assertIn({"code": "semantic_continuity", "item": {"id": "fact", "status": "review_required"}},
+        for key, row in review["records"].items():
+            row.update(status="review_required", reason="relevant_evidence_or_endpoint_needs_review")
+            store["records"][key]["validation"] = row["status"]
+        del store["records"]["fact"]["last_confirmed_revision"]
+        store["records"]["he"]["last_confirmed_revision"] = "revision"
+        _, report = compose(native, "digest", b, store, review, baseline, contents.__getitem__)
+        self.assertIn({"code": "semantic_confirmation_lost", "item": "fact"},
                       report["errors"])
+
+    def test_pending_status_cannot_cover_bad_evidence_or_unreviewed_membership(self):
+        native, b, store, review, contents = fixture()
+        baseline = copy.deepcopy(store)
+        review["integrity_errors"] = [{"code": "stored_evidence_hash_mismatch", "item": "proof"}]
+        review["records"]["he"].update(status="review_required", reason="hyperedge_membership_changed")
+        store["records"]["he"].update(validation="review_required", last_confirmed_revision="revision")
+        review["confirmed_ids"].remove("he")
+        _, report = compose(native, "digest", b, store, review, baseline, contents.__getitem__)
+        self.assertEqual(report["semantic_pending"], [])
+        self.assertTrue({"stored_evidence_hash_mismatch", "semantic_continuity"} <=
+                        {row["code"] for row in report["errors"]})
+
+    def test_pending_relation_still_requires_two_distinct_endpoints(self):
+        native, b, store, review, contents = fixture()
+        baseline = copy.deepcopy(store)
+        store["records"]["bad"] = {**store["records"]["fact"], "kind": "relation",
+                                   "endpoints": ["fact"], "validation": "review_required"}
+        review["records"]["bad"] = {"status": "review_required",
+                                    "reason": "relevant_evidence_or_endpoint_needs_review",
+                                    "support": [["proof"]], "endpoints": {"fact": "preserved"}}
+        _, report = compose(native, "digest", b, store, review, baseline, contents.__getitem__)
+        self.assertIn({"code": "invalid_semantic_record", "item": "bad"}, report["errors"])
+        self.assertFalse(report["semantic_pending"])
 
     def test_structural_rules_html_hardware_and_corpus_exclusion(self):
         sources = {"apps/web/index.html": b'<script src="app.js"></script>',
@@ -221,7 +281,7 @@ class CandidateIntegrationTests(unittest.TestCase):
         before = {name: (ROOT / "graphify-out" / name).read_bytes() for name in EXPORTS}
         baseline_path = TOOLS / "data" / "semantic.json"
         before_baseline = baseline_path.read_bytes()
-        self.assertEqual(len(json.loads(before_baseline)["records"]), 343)
+        original = json.loads(before_baseline)["records"]
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory) / "candidate"
             proc = subprocess.run([sys.executable, "-B", str(TOOLS / "candidate_graphify.py"),
@@ -232,8 +292,13 @@ class CandidateIntegrationTests(unittest.TestCase):
             self.assertTrue(report["reproducibility"]["identical"])
             self.assertTrue(all(check["ok"] for check in report["graphify_queries"]))
             graph = json.loads((out / "graph.json").read_bytes())
-            self.assertEqual(len(graph["hyperedges"]), 3)
-            self.assertEqual(len(json.loads((out / "semantic-review.json").read_bytes())["confirmed_ids"]), 343)
+            review = json.loads((out / "semantic-review.json").read_bytes())
+            reconciled = json.loads((out / "semantic-reconciled.json").read_bytes())
+            self.assertTrue(original.keys() <= reconciled["records"].keys())
+            self.assertEqual(len(graph["hyperedges"]), sum(
+                review["records"][key]["kind"] == "hyperedge" for key in review["confirmed_ids"]))
+            self.assertNotIn("fact_opção_de_lembrar_acesso_grava_configurações_de_conexão_no_localstorage_inclusive_a_senha",
+                             review["confirmed_ids"])
             self.assertTrue(all((out / artifact).is_file() for artifact in EXPORTS))
         self.assertEqual((TOOLS / "data" / "semantic.json").read_bytes(), before_baseline)
         for name, data in before.items():

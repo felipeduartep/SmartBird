@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+from graphify.extract import _file_node_id
 from tree_sitter import Language, Parser
 import tree_sitter_cpp
 
@@ -54,6 +55,18 @@ def literal_links(path, data):
     return links
 
 
+def relative_links(path, data):
+    for number, url in literal_links(path, data):
+        try:
+            target = urlsplit(url)
+        except ValueError:
+            continue
+        if target.scheme or target.netloc or not target.path or target.path.startswith("/"):
+            continue
+        dest = posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(target.path)))
+        yield number, dest, unquote(target.fragment)
+
+
 def enrich_repository(layer, sources, cpp_sources):
     files = defaultdict(set)
     for node in layer.nodes.values():
@@ -82,23 +95,21 @@ def enrich_repository(layer, sources, cpp_sources):
         return key
 
     for path, data in sorted(sources.items()):
-        if path.endswith((".html", ".svg", ".jpg", ".jpeg", ".png", ".json")) or path.startswith("."):
+        if path.lower().endswith((".html", ".svg", ".jpg", ".jpeg", ".png", ".json", ".txt")) or path.startswith("."):
             file_id(path)
         rows = data.split(b"\n")
-        for number, url in literal_links(path, data):
-            try:
-                target = urlsplit(url)
-            except ValueError:
-                continue
-            if target.scheme or target.netloc or not target.path or target.path.startswith("/"):
-                continue
-            dest = posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(target.path)))
+        links = list(relative_links(path, data))
+        markdown = path.endswith(".md")
+        paths_by_site = defaultdict(set)
+        if markdown:
+            for number, dest, _ in links:
+                paths_by_site[number, _file_node_id(PurePosixPath(dest))].add(dest)
+        for number, dest, fragment in links:
             if dest not in sources or dest == path:
                 continue
             src_id, dst_id = file_id(path), file_id(dest)
             if not src_id or not dst_id:
                 continue
-            fragment = unquote(target.fragment)
             if re.fullmatch(r"L\d+(?:-L?\d+)?", fragment):
                 lines = [int(value) for value in re.findall(r"\d+", fragment)]
                 if not 1 <= lines[0] <= lines[-1] <= len(sources[dest].splitlines()):
@@ -107,11 +118,27 @@ def enrich_repository(layer, sources, cpp_sources):
             proof = {"path": path, "blob": layer.native["input_blobs"][path], "start": [number, 1],
                      "end": [number, len(row) + 1], "sha256": hashlib.sha256(row).hexdigest()}
             relation = "loads" if path.endswith(".html") else "cites"
+            rule = "repository.literal_link"
+            reason = "Referência literal a caminho rastreado."
+            refs = [f"node:{n}" for n in (src_id, dst_id) if n in layer.nodes]
+            if markdown and dest.lower().endswith(".txt"):
+                target = _file_node_id(PurePosixPath(dest))
+                # Graphify may emit a reference without extracting its text target.
+                # Require a unique literal path at the native occurrence before repairing it.
+                if target not in layer.nodes and paths_by_site[number, target] == {dest}:
+                    for index, edge in layer.sites[path, f"L{number}", "references"]:
+                        if edge["source"] == src_id and edge["target"] == target:
+                            ref = f"edge:{index}"
+                            layer.record("suppress_edge", rule, [src_id, "references", target],
+                                         "A referência nativa é substituída pelo arquivo rastreado.",
+                                         [proof], references=[ref])
+                            refs.append(ref)
+                            relation = "references"
             key = [src_id, relation, dst_id]
-            layer.record("add_edge", "repository.literal_link", key, "Referência literal a caminho rastreado.",
+            layer.record("add_edge", rule, key, reason,
                          [proof], payload=dict(source=src_id, target=dst_id, relation=relation,
                                                source_file=path, source_location=f"L{number}"),
-                         references=[f"node:{n}" for n in (src_id, dst_id) if n in layer.nodes])
+                         references=refs)
 
     parser = Parser(Language(tree_sitter_cpp.language()))
     roots = {path: parser.parse(data).root_node for path, data in cpp_sources.items()}

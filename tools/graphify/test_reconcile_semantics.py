@@ -34,6 +34,10 @@ class FixtureSources:
     def renames(self, old, new):
         return self.moves if (old, new) == ("old", "new") else {}
 
+    def is_ancestor(self, older, newer):
+        order = list(self.revisions)
+        return order.index(older) <= order.index(newer)
+
 
 def record(kind="node", refs=(), support=(("main",),)):
     data = {"kind": kind, "validation": "imported", "endpoints": list(refs),
@@ -117,6 +121,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "unresolved")
         self.assertEqual(result["reason"], "stored_evidence_blob_mismatch")
 
+    def test_corrupt_origin_and_out_of_range_stored_reference_are_detected(self):
+        sources = FixtureSources({DOC: "title\nStable assertion."}, {DOC: "title\nStable assertion."})
+        for ref, change, reason in (
+                ("origin", {"blob": "wrong"}, "stored_evidence_blob_mismatch"),
+                ("last_verified", {"lines": [2, 5]}, "stored_evidence_hash_mismatch")):
+            with self.subTest(ref=ref):
+                proof = anchor_at(sources, "old", DOC, [2, 2])
+                proof[ref].update(change)
+                self.assertEqual(reconcile_evidence(sources, proof, "new")["reason"], reason)
+
 
 class RecordsTests(unittest.TestCase):
     def fixture(self, sources, records, endpoints=None):
@@ -159,6 +173,64 @@ class RecordsTests(unittest.TestCase):
         updated, report = reconcile(sources, store, native, enrichment)
         self.assertEqual(list(updated["records"]), ["fact"])
         self.assertEqual([item["path"] for item in report["possible_new_knowledge"]], ["README.md"])
+
+    def test_pending_evidence_keeps_history_and_recovers_when_reconfirmed(self):
+        original = {DOC: "title\nclaim"}
+        changed = {DOC: "title\nambiguous rewording"}
+        sources = FixtureSources(original, changed)
+        store, native, enrichment = self.fixture(sources, {"fact": record()})
+        first, report = reconcile(sources, store, native, enrichment)
+        second, repeated = reconcile(sources, first, native, enrichment)
+        self.assertEqual(report["records"]["fact"]["status"], "review_required")
+        self.assertEqual(repeated["records"]["fact"]["status"], "review_required")
+        self.assertEqual(second, first)
+        self.assertEqual(second["records"]["fact"]["last_confirmed_revision"], "old")
+        self.assertEqual(second["records"]["fact"]["validation_reason"],
+                         "relevant_evidence_or_endpoint_needs_review")
+        self.assertEqual(second["evidence"], store["evidence"])
+        self.assertEqual(repeated["integrity_errors"], [])
+        restored = FixtureSources(original, changed)
+        restored.revisions["restored"] = original
+        recovered, report = reconcile(restored, second, {**native, "revision": "restored"}, enrichment)
+        self.assertIn("fact", report["confirmed_ids"])
+        self.assertEqual(recovered["records"]["fact"]["last_confirmed_revision"], "restored")
+
+    def test_explicit_retirement_persists_even_if_historical_proof_still_matches(self):
+        original = {DOC: "title\nclaim"}
+        changed = {DOC: "title\nclaim\nupdated claim"}
+        sources = FixtureSources(original, changed)
+        retirement = {"revision": "new", "reason": "Replaced by confirmed current behavior.",
+                      "evidence": ["replacement"], "successor": "successor"}
+        records = {"fact": {**record(), "retirement": retirement},
+                   "successor": {**record(support=(("replacement",),)), "validation": "imported"},
+                   "dependent": record("relation", ["fact", "successor"])}
+        store, native, enrichment = self.fixture(sources, records)
+        store["evidence"]["replacement"] = anchor_at(sources, "new", DOC, [3, 3])
+        first, report = reconcile(sources, store, native, enrichment)
+        second, repeated = reconcile(sources, first, native, enrichment)
+        self.assertEqual(report["records"]["fact"]["reason"], "explicit_semantic_retirement")
+        self.assertEqual(report["records"]["fact"]["retirement"], retirement)
+        self.assertEqual(repeated["records"]["fact"]["status"], "invalidated")
+        self.assertEqual(repeated["records"]["dependent"]["status"], "invalidated")
+        self.assertEqual(repeated["confirmed_ids"], ["successor"])
+        self.assertEqual(second["records"]["fact"]["last_confirmed_revision"], "old")
+        self.assertEqual(second["evidence"]["main"], first["evidence"]["main"])
+        self.assertEqual(repeated["integrity_errors"], [])
+
+    def test_invalid_decisions_and_missing_support_are_integrity_errors(self):
+        original = {DOC: "title\nclaim"}
+        sources = FixtureSources(original, original)
+        records = {"fact": {**record(), "retirement": {
+            "revision": "new", "reason": "No witnessed replacement.",
+            "evidence": ["missing"], "successor": "missing"}},
+            "other": record("relation", ["missing"], support=(("missing",),))}
+        store, native, enrichment = self.fixture(sources, records)
+        store["evidence"]["main"]["content_sha256"] = "bad"
+        _, report = reconcile(sources, store, native, enrichment)
+        self.assertEqual({item["code"] for item in report["integrity_errors"]},
+                         {"stored_evidence_hash_mismatch", "invalid_semantic_retirement",
+                          "missing_semantic_evidence", "unknown_semantic_endpoint"})
+        self.assertEqual(report["confirmed_ids"], [])
 
     def test_symbol_rename_needs_unchanged_body_and_unique_candidate(self):
         original = "void run() {\n  send(42);\n}"
