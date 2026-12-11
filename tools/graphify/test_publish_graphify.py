@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from candidate_graphify import ARTIFACTS, official_files, resolve_revision, verify_publication
-from publish_graphify import INVENTORY, MAIN, publish
+from publish_graphify import INVENTORY, MAIN, approved_files, inventory_digest, publication_is_current, publish
 from semantic_store import sha
 from update_graphify import git, write_json
 
@@ -38,16 +38,19 @@ class PublicationTests(unittest.TestCase):
         git(self.repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", message)
         return resolve_revision(self.repo, "HEAD")
 
-    def build_candidate(self, revision, *, passed=True):
+    def build_candidate(self, revision, *, passed=True, pending=False):
         write_json(self.candidate / "graph.json", {"built_at_commit": revision})
         for name in ("graph.html", "GRAPH_REPORT.md"):
             (self.candidate / name).write_bytes(b"approved\n")
         inventory = self.candidate / "semantic-reconciled.json"
-        write_json(inventory, {"revision": revision, "records": {"fact": {"validation": "preserved"}}})
+        record = ({"validation": "review_required", "last_confirmed_revision": self.revision}
+                  if pending else {"validation": "preserved"})
+        write_json(inventory, {"revision": revision, "records": {"fact": record}})
         hashes = {name: sha((self.candidate / name).read_bytes()) for name in ARTIFACTS}
         intermediate = {"semantic": sha(inventory.read_bytes())}
         write_json(self.candidate / "validation.json", {
             "status": "passed" if passed else "failed", "revision": revision,
+            "semantic_pending": [{"id": "fact", "status": "review_required"}] if pending else [],
             "errors": [] if passed else [{"code": "semantic_continuity"}], "reproducibility": {
                 "identical": True, "first": hashes, "second": hashes,
                 "first_intermediates": intermediate, "second_intermediates": intermediate,
@@ -79,6 +82,32 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(diagnostic["errors"], [
             {"code": "revision_official_baseline_mismatch", "item": "graph.html"},
         ])
+
+    def test_approved_bundle_keeps_pending_record_and_last_confirmation(self):
+        self.build_candidate(self.revision, pending=True)
+        state = json.loads(approved_files(self.candidate, self.revision)[INVENTORY])
+        self.assertEqual(state["records"]["fact"], {
+            "validation": "review_required", "last_confirmed_revision": self.revision,
+        })
+
+    def test_current_publication_requires_matching_corpus_inventory_and_artifacts(self):
+        self.assertFalse(publication_is_current(self.repo, self.revision))
+        publish(self.repo, self.revision, self.candidate)
+        self.assertTrue(publication_is_current(self.repo, resolve_revision(self.repo, "HEAD")))
+        (self.repo / ".unrelated").write_bytes(b"outside corpus\n")
+        self.assertTrue(publication_is_current(self.repo, self.commit("outside corpus")))
+        (self.repo / "graphify-out/graph.html").write_bytes(b"tampered\n")
+        self.assertFalse(publication_is_current(self.repo, self.commit("broken artifact")))
+
+    def test_manually_reviewed_inventory_is_not_considered_published_even_with_new_digest(self):
+        publish(self.repo, self.revision, self.candidate)
+        store = json.loads((self.repo / INVENTORY).read_bytes())
+        store["records"]["fact"]["validation"] = "review_required"
+        write_json(self.repo / INVENTORY, store)
+        self.assertFalse(publication_is_current(self.repo, self.commit("inventory review")))
+        store["publication"]["inventory_sha256"] = inventory_digest(store)
+        write_json(self.repo / INVENTORY, store)
+        self.assertFalse(publication_is_current(self.repo, self.commit("digest edited")))
 
     def test_failed_validation_and_tampered_candidate_preserve_official_files(self):
         original = official_files(self.repo)

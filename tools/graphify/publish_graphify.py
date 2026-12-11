@@ -7,18 +7,47 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from candidate_graphify import ARTIFACTS, read_json, resolve_revision
+from candidate_graphify import ARTIFACTS, INVENTORY, read_json, resolve_revision
 from semantic_store import GitSources, sha
 from update_graphify import git
 
 
-INVENTORY = "tools/graphify/data/semantic.json"
 MAIN = "refs/heads/main"
 
 
 def inventory_digest(store):
     state = {key: value for key, value in store.items() if key != "publication"}
     return sha(json.dumps(state, ensure_ascii=False, sort_keys=True).encode("utf-8"))
+
+
+def publication_is_current(repository, revision):
+    sources = GitSources(repository)
+    tree = sources.tree(revision)
+    if INVENTORY not in tree:
+        return False
+    store = json.loads(git(repository, "cat-file", "blob", tree[INVENTORY]))
+    previous = store.get("publication")
+    if not previous:
+        return False
+    published_revision = previous["revision"]
+    if (store["revision"] != published_revision or previous["inventory_sha256"] != inventory_digest(store)
+            or not sources.is_ancestor(published_revision, revision)
+            or sources.corpus(published_revision) != sources.corpus(revision)):
+        return False
+    publication_commit = git(repository, "log", "--first-parent", "-1", "--format=%H", revision,
+                             "--", "graphify-out/graph.json").decode("ascii").strip()
+    if not publication_commit or sources.tree(publication_commit).get(INVENTORY) != tree[INVENTORY]:
+        return False
+    for name in ARTIFACTS:
+        blob = tree.get(f"graphify-out/{name}")
+        if not blob:
+            return False
+        artifact = git(repository, "cat-file", "blob", blob)
+        if sha(artifact) != previous["sha256"][name]:
+            return False
+        if name == "graph.json" and json.loads(artifact)["built_at_commit"] != published_revision:
+            return False
+    return True
 
 
 def approved_files(candidate, revision):
@@ -51,14 +80,9 @@ def publish(repository, revision, candidate):
     if remote != [revision, MAIN]:
         raise ValueError("Candidato desatualizado. A main avançou desde a revisão validada.")
 
-    current = read_json(repository / INVENTORY)
-    previous = current.get("publication")
-    if previous:
-        sources = GitSources(repository)
-        if (previous["inventory_sha256"] == inventory_digest(current)
-                and sources.corpus(previous["revision"]) == sources.corpus(revision)):
-            print("Nenhuma mudança relevante desde a publicação anterior.")
-            return
+    if publication_is_current(repository, revision):
+        print("Nenhuma mudança relevante desde a publicação anterior.")
+        return
     if all((repository / path).read_bytes() == data for path, data in files.items()):
         print("Os quatro arquivos já estão publicados.")
         return
@@ -94,9 +118,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--candidate", type=Path, required=True)
-    parser.add_argument("--prepare", type=Path, help="Grava o pacote aprovado em um diretório novo, sem publicar.")
+    parser.add_argument("--candidate", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare", type=Path, help="Grava o pacote aprovado em um diretório novo, sem publicar.")
+    mode.add_argument("--check-current", action="store_true",
+                      help="Verifica se o commit já contém uma publicação atual. Retorna 0 se atual ou 1 se pendente.")
     args = parser.parse_args()
+    if args.check_current:
+        try:
+            revision = resolve_revision(args.repo, args.revision)
+            current = publication_is_current(args.repo, revision)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+            parser.exit(2, "Não foi possível verificar a atualidade do grafo. Execute a validação do candidato.\n")
+        return 0 if current else 1
+    if not args.candidate:
+        parser.error("--candidate é obrigatório para preparar ou publicar.")
     try:
         candidate = args.candidate.resolve()
         if args.prepare:
@@ -113,4 +149,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

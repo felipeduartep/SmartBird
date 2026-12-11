@@ -16,6 +16,8 @@ from update_graphify import git, write_json
 
 
 CONFIRMED = {"preserved", "reference_updated"}
+EVIDENCE_ERRORS = {"stored_evidence_revision_invalid", "stored_evidence_blob_mismatch",
+                   "stored_evidence_hash_mismatch", "invalid_stored_evidence"}
 
 
 @lru_cache(maxsize=128)
@@ -60,18 +62,59 @@ def new_sources_with_fragment(sources, old, revision, excerpt):
     return sorted(candidates)
 
 
+def verify_reference(sources, proof, ref):
+    if not isinstance(ref, dict) or not {"path", "revision", "blob", "lines"} <= ref.keys():
+        return "invalid_stored_evidence"
+    try:
+        blob = sources.tree(ref["revision"]).get(ref["path"])
+    except (KeyError, TypeError, subprocess.CalledProcessError):
+        return "stored_evidence_revision_invalid"
+    if blob != ref["blob"]:
+        return "stored_evidence_blob_mismatch"
+    digest = proof.get("content_sha256")
+    if not digest and "last_verified" not in proof:
+        return None
+    span = ref["lines"]
+    if (not blob or not digest or not isinstance(span, list) or len(span) != 2
+            or any(type(row) is not int for row in span)):
+        return "invalid_stored_evidence"
+    first, last = span
+    try:
+        lines = sources.lines(blob)
+    except UnicodeDecodeError:
+        return "stored_evidence_hash_mismatch"
+    content = "\n".join(lines[first - 1:last])
+    anchor = proof.get("anchor")
+    if (not 1 <= first <= last <= len(lines) or sha(content.encode("utf-8")) != digest
+            or (anchor is not None and (not isinstance(anchor, str) or anchor not in content))):
+        return "stored_evidence_hash_mismatch"
+    return None
+
+
+def verify_proof(sources, proof):
+    if not isinstance(proof, dict):
+        return "invalid_stored_evidence"
+    problem = verify_reference(sources, proof, proof.get("origin"))
+    if problem is None and "last_verified" in proof and proof["last_verified"] != proof["origin"]:
+        problem = verify_reference(sources, proof, proof["last_verified"])
+    history = proof.get("supersedes", {})
+    if not isinstance(history, dict):
+        return "invalid_stored_evidence"
+    return problem or next((error for old in history.values()
+                            if (error := verify_proof(sources, old))), None)
+
+
 def reconcile_evidence(sources, proof, revision):
-    old = proof.get("last_verified") or proof["origin"]
+    problem = verify_proof(sources, proof)
+    old = (proof.get("last_verified") or proof.get("origin")) if isinstance(proof, dict) else None
     result = {"before": old, "after": None, "status": "unresolved", "reason": "missing_verified_anchor"}
+    if problem:
+        return {**result, "reason": problem}
     if not old["blob"] or not old["lines"] or not proof["content_sha256"]:
         return result
-    if sources.tree(old["revision"]).get(old["path"]) != old["blob"]:
-        return {**result, "reason": "stored_evidence_blob_mismatch"}
     before = sources.lines(old["blob"])
     first, last = old["lines"]
     excerpt = before[first - 1:last]
-    if not excerpt or sha("\n".join(excerpt).encode("utf-8")) != proof["content_sha256"]:
-        return {**result, "reason": "stored_evidence_hash_mismatch"}
     path, route = follow_path(sources, old, revision)
     if path is None:
         if route == "source_removed":
@@ -176,12 +219,13 @@ def resolve_endpoint(sources, endpoint, by_path, revision):
     result = {"before": prior["id"], "after": None, "status": "unresolved", "reason": "endpoint_without_source"}
     if not proof:
         return result
+    evidence = reconcile_evidence(sources, proof, revision)
+    if evidence["reason"] in EVIDENCE_ERRORS:
+        return {**result, "reason": evidence["reason"], "source": evidence}
     old = proof.get("last_verified") or proof["origin"]
     path, route = follow_path(sources, old, revision)
     if path is None:
-        evidence = reconcile_evidence(sources, proof, revision)
         return {**result, "reason": route, "status": evidence["status"], "source": evidence}
-    evidence = reconcile_evidence(sources, proof, revision)
     candidates = []
     file_entity = (prior.get("entity_kind") in {"repository_file", "file"} or
                    prior["label"] in {old["path"], PurePosixPath(old["path"]).name})
@@ -229,11 +273,45 @@ def structural_nodes(native, enrichment):
     return by_path
 
 
+def verified_retirement(sources, key, records, proofs, revision):
+    decision = records[key]["retirement"]
+    if not isinstance(decision, dict) or not isinstance(decision.get("reason"), str) or not decision["reason"].strip():
+        return False
+    at = decision.get("revision")
+    evidence = decision.get("evidence")
+    if (not isinstance(at, str) or not isinstance(evidence, list) or not evidence
+            or any(not isinstance(proof, str) or proof not in proofs for proof in evidence)
+            or len(set(evidence)) != len(evidence)):
+        return False
+    try:
+        if not sources.is_ancestor(at, revision):
+            return False
+    except ValueError:
+        return False
+    for identifier in evidence:
+        proof = proofs[identifier]
+        if (verify_proof(sources, proof) or proof["origin"]["revision"] != at
+                or not proof.get("content_sha256")):
+            return False
+    visited = {key}
+    successor = decision.get("successor")
+    while successor is not None:
+        if (not isinstance(successor, str) or successor in visited or successor not in records
+                or records[successor]["kind"] != records[key]["kind"]):
+            return False
+        visited.add(successor)
+        later = records[successor].get("retirement")
+        successor = later.get("successor") if isinstance(later, dict) else None
+    return True
+
+
 def reconcile(sources, store, native, enrichment):
     revision = native["revision"]
     updated = deepcopy(store)
     updated["revision"] = revision
     proofs = {key: reconcile_evidence(sources, proof, revision) for key, proof in store["evidence"].items()}
+    integrity_errors = [{"code": outcome["reason"], "item": key}
+                        for key, outcome in proofs.items() if outcome["reason"] in EVIDENCE_ERRORS]
     for key, proof in proofs.items():
         if proof["status"] in CONFIRMED:
             updated["evidence"][key]["last_verified"] = proof["after"]
@@ -241,22 +319,43 @@ def reconcile(sources, store, native, enrichment):
     endpoints = {key: resolve_endpoint(sources, ref, by_path, revision)
                  for key, ref in store["structural_endpoints"].items()}
     for key, endpoint in endpoints.items():
+        source = store["structural_endpoints"][key].get("source")
+        problem = verify_proof(sources, source) if source else None
+        if problem or endpoint["reason"] in EVIDENCE_ERRORS:
+            integrity_errors.append({"code": problem or endpoint["reason"], "item": key})
         if endpoint["status"] in CONFIRMED:
             updated["structural_endpoints"][key]["last_verified_endpoint"] = endpoint["after"]
 
     results = {}
     for key, record in sorted(store["records"].items(), key=lambda item: (item[1]["kind"] != "node", item[0])):
-        groups = [[proofs[ev]["status"] for ev in group] for group in record["support"]]
+        bad_support = sorted({ev for group in record["support"] for ev in group if ev not in proofs})
+        for evidence_id in bad_support:
+            integrity_errors.append({"code": "missing_semantic_evidence",
+                                     "item": {"record": key, "evidence": evidence_id}})
+        groups = [[proofs.get(ev, {}).get("status", "unresolved") for ev in group]
+                  for group in record["support"]]
         required = [group for group in groups if not CONFIRMED.intersection(group)]
         linked = {}
         for endpoint in record["endpoints"]:
             if endpoint in endpoints:
                 linked[endpoint] = endpoints[endpoint]["status"]
             else:
+                if store["records"].get(endpoint, {}).get("kind") != "node":
+                    integrity_errors.append({"code": "unknown_semantic_endpoint",
+                                             "item": {"record": key, "endpoint": endpoint}})
                 linked[endpoint] = results.get(endpoint, {}).get("status", "unresolved")
         status, reason = "preserved", "support_and_endpoints_verified"
-        if record["kind"] == "hyperedge" and record.get("approved_endpoints") != record["endpoints"]:
+        retirement = None
+        if "retirement" in record:
+            if verified_retirement(sources, key, store["records"], store["evidence"], revision):
+                retirement = record["retirement"]
+                status, reason = "invalidated", "explicit_semantic_retirement"
+            else:
+                integrity_errors.append({"code": "invalid_semantic_retirement", "item": key})
+                status, reason = "unresolved", "invalid_semantic_retirement"
+        elif record["kind"] == "hyperedge" and record.get("approved_endpoints") != record["endpoints"]:
             status, reason = "review_required", "hyperedge_membership_changed"
+            integrity_errors.append({"code": "hyperedge_membership_changed", "item": key})
         elif any(all(s == "invalidated" for s in g) for g in required) or "invalidated" in linked.values():
             status, reason = "invalidated", "required_support_or_endpoint_removed"
         elif any("review_required" in g for g in required) or "review_required" in linked.values():
@@ -266,6 +365,7 @@ def reconcile(sources, store, native, enrichment):
         elif any("reference_updated" in g for g in groups) or "reference_updated" in linked.values():
             status, reason = "reference_updated", "verified_relocation_or_endpoint_update"
         updated["records"][key]["validation"] = status
+        updated["records"][key]["validation_reason"] = reason
         if status in CONFIRMED:
             updated["records"][key]["last_confirmed_revision"] = revision
         elif record.get("last_confirmed_revision") or record["validation"] in CONFIRMED | {"imported"}:
@@ -273,6 +373,8 @@ def reconcile(sources, store, native, enrichment):
                 record.get("last_confirmed_revision") or store["revision"])
         results[key] = {"kind": record["kind"], "before": record["validation"], "status": status,
                         "reason": reason, "support": record["support"], "endpoints": linked}
+        if retirement is not None:
+            results[key]["retirement"] = retirement
         if record["kind"] == "hyperedge":
             results[key]["membership"] = {"approved": record.get("approved_endpoints"),
                                           "current": record["endpoints"]}
@@ -290,6 +392,7 @@ def reconcile(sources, store, native, enrichment):
     report = {"revision": revision, "from_revision": store["revision"], "counts": dict(
         Counter(f"{r['kind']}:{r['status']}" for r in results.values())),
         "records": results, "evidence": proofs, "structural_endpoints": endpoints,
+        "integrity_errors": integrity_errors,
         "confirmed_ids": confirmed, "source_changes": changes, "git_renames": renames,
         "possible_new_knowledge": [{"path": p, "existing_evidence": p in original,
                                     "reason": "source_changed_requires_content_review"} for p in possible]}

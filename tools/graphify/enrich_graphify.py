@@ -146,8 +146,8 @@ def enrich_revision(native, read_blob):
                if path in blobs and Path(path).suffix in
                {".js", ".mjs", ".cjs", ".ino", ".h", ".hpp", ".cpp", ".cc", ".cxx"}}
     artifacts = {path: read_blob(blob) for path, blob in blobs.items()
-                 if path not in sources and (Path(path).suffix in
-                     {".html", ".md", ".svg", ".jpg", ".jpeg", ".png", ".css", ".json", ".py"}
+                 if path not in sources and (Path(path).suffix.lower() in
+                     {".html", ".md", ".txt", ".svg", ".jpg", ".jpeg", ".png", ".css", ".json", ".py"}
                      or path in {".gitignore", ".graphifyrc", ".graphifyignore"})}
     return enrich(native, sources, artifacts)
 

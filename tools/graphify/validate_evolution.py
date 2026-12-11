@@ -155,9 +155,8 @@ class Suite:
                                    "verified_symbol_rename", assertion="phase5:rename" in review["confirmed_ids"]))
         path.write_bytes(path.read_bytes().removesuffix(ADDITIONS.replace(b"phase5Tick", b"phase5Pulse")))
         self.commit(repo, "G: remove experimental functions and references")
-        result, graph, review = self.execute("G", repo, "Funções e referências removidas. Entidade ausente bloqueia a perda de uma relação confirmada.",
-                                             seed=self.work / "F" / "semantic-reconciled.json", parent="F",
-                                             expected=1, error="semantic_continuity")
+        result, graph, review = self.execute("G", repo, "Funções removidas. A relação fica no inventário para revisão.",
+                                             seed=self.work / "F" / "semantic-reconciled.json", parent="F")
         results.append(self.finish(result, missing_entity=review["records"]["phase5:rename"]["status"] == "unresolved"))
         self.checkout(repo)
         for id_, sketch in enumerate(SKETCHES):
@@ -228,20 +227,25 @@ class Suite:
         rows[index] += b" (changed assertion in phase5)"
         path.write_bytes(b"\n".join(rows))
         self.commit(repo, "I: change a semantic evidence line")
-        result, _, review = self.execute("I", repo, "Evidência alterada exige revisão e impede aprovação.",
-                                         seed=state, parent="E", expected=1, error="semantic_continuity")
-        results.append(self.finish(result, pending=review["records"][supported["id"]]["status"] == "review_required"))
-        first_pending = self.work / "I" / "semantic-pending.json"
+        result, graph, review = self.execute("I", repo, "Evidência alterada fica pendente e sai do grafo confirmado.",
+                                             seed=state, parent="E")
+        results.append(self.finish(result, pending=review["records"][supported["id"]]["status"] == "review_required",
+                                   excluded=supported["id"] not in {node["id"] for node in graph["nodes"]}))
+        first_pending = self.work / "I" / "semantic-reconciled.json"
         append(path, b"\n<!-- phase5: still pending -->\n")
         self.commit(repo, "I-repeat: unrelated commit does not clear semantic review")
-        result, _, _ = self.execute("I-repeat", repo, "A revisão subsequente continua bloqueada com o inventário pendente.",
-                                     seed=first_pending, parent="I", expected=1, error="semantic_continuity")
-        results.append(self.finish(result))
+        result, _, review = self.execute("I-repeat", repo, "A revisão subsequente mantém a pendência sem bloquear a estrutura.",
+                                         seed=first_pending, parent="I")
+        repeat_pending = self.work / "I-repeat" / "semantic-reconciled.json"
+        expected_confirmation = model["records"][supported["id"]]["last_confirmed_revision"]
+        results.append(self.finish(result, still_pending=review["records"][supported["id"]]["status"] == "review_required",
+                                   preserved_confirmation=read_json(repeat_pending)["records"][supported["id"]][
+                                       "last_confirmed_revision"] == expected_confirmation))
         path.write_bytes(approved)
         self.commit(repo, "I-recovery: restore the checked evidence")
         result, recovered_graph, review = self.execute(
             "I-recovery", repo, "O mesmo ID volta ao conjunto confirmado.",
-            seed=self.work / "I-repeat" / "semantic-pending.json", parent="E")
+            seed=repeat_pending, parent="E")
         recovered = read_json(self.work / "I-recovery" / "semantic-reconciled.json")
         results.append(self.finish(result, recovered=supported["id"] in review["confirmed_ids"],
                                    same_structure=signatures(recovered_graph) ==
@@ -258,8 +262,7 @@ class Suite:
         raw = path.read_bytes()
         path.write_bytes(raw.replace(b"SENSOR_BOIA_AGUA = 30;", b"SENSOR_BOIA_AGUA = 39;"))
         self.commit(repo, "L: alter one hyperedge pin declaration")
-        result, _, review = self.execute("L", repo, "A hiperaresta de reposição exige revalidação do pino.",
-                                         expected=1, error="semantic_continuity")
+        result, _, review = self.execute("L", repo, "A hiperaresta de reposição exige revalidação do pino.")
         results.append(self.finish(result, water_pending="smartbird_reposicao_agua" not in review["confirmed_ids"],
                                    command_intact="smartbird_percurso_comando" in review["confirmed_ids"]))
         return results
