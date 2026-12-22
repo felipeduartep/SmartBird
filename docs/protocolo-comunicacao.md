@@ -47,7 +47,7 @@ Consulta completa, com ID ilustrativo. Cada bloco corresponde a uma publicação
 {"v":"1.0","type":"response","id":"001","source":"arduino","status":"success","data":{"device":"smartbird","controller":"arduino_mega_2560","firmware_version":"0.1.0","protocol_version":"1.0"}}
 ```
 
-O painel serializa os comandos. Painel e ponte aguardam até **5 s** pelo ACK e **15 s** pela resposta após a aceitação. A ponte tem um buffer de comando pendente e uma fila de três mensagens no retorno. Quando a fila enche, descarta a mensagem nova. A ponte libera sua transação ao expirar o prazo. O painel pode perder a confirmação de uma ação já iniciada. Consulte o estado antes de decidir sobre nova tentativa.
+O painel serializa os comandos. Painel e ponte aguardam até **5 s** pelo ACK e **15 s** pela resposta após a aceitação. A ponte tem um buffer de comando pendente e uma fila de três mensagens no retorno. A ponte só envia um novo comando com essa fila vazia e descarta o comando que esperou 3,5 s ou mais. Se a fila encher, descarta a mensagem nova. A ponte libera sua transação ao expirar o prazo. O painel pode perder a confirmação de uma ação já iniciada. Consulte o estado antes de decidir sobre nova tentativa.
 
 ## Catálogo de comandos
 
@@ -62,11 +62,11 @@ O painel serializa os comandos. Painel e ponte aguardam até **5 s** pelo ACK e 
 | `ack_cleaning` | `{}` | `cleaning_due: false` e `maintenance_timer_reset: true` após registrar a limpeza. |
 | `set_schedule` | Objetos `feeding` **e** `watering` | Substitui as duas agendas após validação e persistência. Retorna `schedule_updated: true`. |
 | `remove_schedule` | `module` (`feeding` ou `watering`), `time` em `HH:MM` | Remove horário ativo correspondente. Retorna `module`, `time` e `removed: true`. |
-| `set_feeding_config` | `target_weight_g` numérico de 1 a 500 e `max_duration_ms` inteiro de 1000 a 120000 | Fora de um ciclo ativo, grava e devolve os dois valores e `configuration_updated: true`. O atalho **Salvar peso-alvo** envia só o peso e recebe recusa. O envio do formulário completo inclui os dois parâmetros. |
+| `set_feeding_config` | `target_weight_g` numérico de 1 a 500 e `max_duration_ms` inteiro de 1000 a 120000 | Fora de um ciclo ativo, grava e devolve os dois valores e `configuration_updated: true`. Os dois campos são obrigatórios. |
 | `set_watering_config` | Ação reconhecida | Retorna `CONFIG_NOT_SUPPORTED` para esta configuração do hardware. |
 | `sync_time` | `datetime` no formato `YYYY-MM-DDTHH:MM:SS±HH:MM` | Grava a hora local no RTC e devolve `rtc_updated: true` e `datetime`. Verifica data, ano de 2020 a 2099 e deslocamento até 14:00. |
 
-Em `set_schedule` cada módulo recebe até quatro horários distintos em `HH:MM`, de 00:00 a 23:59. A interface física edita em intervalos de meia hora. Para desabilitar, envie `enabled: false` e `times: []`. O interpretador também assume falso para `enabled` ausente e aceita ausência de `times` numa agenda desabilitada. A leitura de volta deriva `enabled` da existência de horários ativos. Se falhar a gravação, o Mega restaura as agendas anteriores em RAM.
+Em `set_schedule` cada módulo recebe até quatro horários distintos em `HH:MM`, de 00:00 a 23:59. A interface física edita em intervalos de meia hora. Para desabilitar, envie `enabled: false` e `times: []`. Uma agenda desabilitada com horários é recusada. O interpretador também assume falso para `enabled` ausente e aceita ausência de `times` numa agenda desabilitada. A leitura de volta deriva `enabled` da existência de horários ativos. Se falhar a gravação, o Mega restaura as agendas anteriores em RAM.
 
 ```json
 {"v":"1.0","type":"command","id":"002","source":"web","action":"set_schedule","data":{"feeding":{"enabled":true,"times":["08:00","17:30"]},"watering":{"enabled":false,"times":[]}}}
@@ -90,7 +90,7 @@ Exemplo técnico de configuração aceita pelo validador de campos do Mega. Valo
 
 A ponte solicita uma amostra periódica em janela disponível, com intervalo nominal de 60 s. Envia pela UART `{"v":"1.0","type":"telemetry_request","source":"esp8266"}`. O Mega responde com `type: "telemetry"`, `source: "arduino"` e `data`, sem `id` ou `status`. A transmissão dessa amostra avança por partes. O painel também pode solicitar `get_telemetry`, que percorre o fluxo normal de ACK e resposta identificada.
 
-A mensagem interna `{"v":"1.0","type":"connectivity","wifi":true,"mqtt":true}` informa os dois booleanos ao Mega, sem resposta. O Mega só indica MQTT conectado quando Wi-Fi também está conectado. O painel possui tratamento de `event` e o simulador pode gerar eventos. O painel reconhece `data.name` com `feeding_completed`, `watering_completed`, `reservoir_low`, `container_level_low`, `cleaning_due` e `scheduled_execution_missed`. O firmware atual do Mega não emite esses eventos. Para confirmar o fim de um ciclo, examine leituras e estado posteriores.
+A mensagem interna `{"v":"1.0","type":"connectivity","wifi":true,"mqtt":true}` informa os dois booleanos ao Mega, sem resposta. A ponte a envia sempre que o Wi-Fi ou o MQTT conecta ou cai. O Mega só indica MQTT conectado quando Wi-Fi também está conectado. O painel possui tratamento de `event` e o simulador pode gerar eventos. O painel reconhece `data.name` com `feeding_completed`, `watering_completed`, `reservoir_low`, `container_level_low`, `cleaning_due` e `scheduled_execution_missed`. O firmware atual do Mega não emite esses eventos. Para confirmar o fim de um ciclo, examine leituras e estado posteriores.
 
 ## Erros e diagnóstico
 

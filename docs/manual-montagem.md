@@ -61,7 +61,7 @@ Mantenha o Mega em modo Serial1 para a integração com a ponte. Abra o monitor 
 
 ## Teste integrado e aceite
 
-- [ ] Confira no monitor da ponte conexão Wi-Fi, sessão MQTT e assinatura de comandos. O estado positivo no LCD pode permanecer após queda da rede.
+- [ ] Confira no monitor da ponte conexão Wi-Fi, sessão MQTT e assinatura de comandos. Derrube a rede e confira se o LCD passa a indicar a desconexão.
 - [ ] No painel conectado ao equipamento correto, desative o simulador e consulte `get_system_info`. Guarde hora, ID, ACK e resposta, sem incluir dados de acesso.
 - [ ] Atualize o dashboard. Compare as duas reservas, o peso e a boia com observações físicas. Aguarde também uma telemetria periódica em condições de rede livre.
 - [ ] Teste um horário supervisionado de cada módulo. Observe início, término, limites e estado posterior. Registre as diferenças entre o texto do painel e o estado real descritas no [guia web](sistema-web.md).

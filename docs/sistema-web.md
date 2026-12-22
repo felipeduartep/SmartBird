@@ -8,7 +8,7 @@ O painel é um cliente MQTT executado no navegador. Ele apresenta o último esta
 
 O [HTML](../apps/web/index.html) estrutura login, dashboard, agenda, configurações, histórico, diagnóstico e diálogos. O [CSS](../apps/web/style.css) define apresentação e adaptação à largura da tela. O [JavaScript](../apps/web/app.js) reúne controladores e renderização sem framework. Paho MQTT 1.0.1 provê o cliente WSS e Font Awesome 6.5.1 fornece ícones via CDN.
 
-Na montagem da interface, `UIController` prepara os controles, associa eventos e restaura os dados de conexão lembrados. O formulário solicita conta do broker, domínio, porta, caminho e ID do equipamento. `mqtt_client` cria um ID aleatório de cliente e só considera a sessão on-line após assinatura do tópico de estado. No login normal a chamada a `initialize()` está comentada. Conectar não dispara automaticamente a sincronização do relógio nem as quatro consultas iniciais. Use os controles de atualização, agenda e diagnóstico.
+Na montagem da interface, `UIController` prepara os controles, associa eventos e restaura os dados de conexão lembrados. O formulário solicita conta do broker, domínio, porta, caminho e ID do equipamento. `mqtt_client` cria um ID aleatório de cliente e só considera a sessão on-line após assinatura do tópico de estado. A cada conexão, inclusive após uma queda, `initialize()` sincroniza o relógio do equipamento com a hora do dispositivo e consulta status, telemetria, agenda e identificação. A fila envia um comando por vez. Se um deles ficar sem resposta, os seguintes são cancelados e podem ser repetidos pelos controles da tela.
 
 | Componente de `app.js` | Responsabilidade |
 | --- | --- |
@@ -26,14 +26,17 @@ Na montagem da interface, `UIController` prepara os controles, associa eventos e
 2. O serviço enfileira a solicitação, monta o envelope do [protocolo](protocolo-comunicacao.md) e publica em `comandos`. Só há um comando ativo à espera de ACK ou resposta. Timeout, perda de conexão e rejeição são apresentados ao usuário.
 3. Ao receber no tópico `status`, o cliente descarta mensagens retidas e exige `v: "1.0"` e `source: "arduino"`. Telemetria atualiza os cartões sem ID. Para comandos, a mensagem precisa corresponder ao ID ativo.
 4. Ao perder a conexão, a interface invalida a atualidade dos dados reais, marca agenda conhecida como desatualizada e cancela comandos. Após uma sessão estabelecida, a reconexão usa espera crescente de 2 a 30 s. Atualizar o dashboard solicita `get_status` e `get_telemetry`.
+5. Com o broker conectado, 150 s sem novas leituras marcam as medições como desatualizadas, limpam os estados e bloqueiam a alimentação manual. A próxima telemetria restaura as leituras e o painel solicita o status geral.
 
-**Divergência nos acionamentos.** Para `feed_manual` e `water_manual` o Mega retorna `result: "started"`. Ao aplicar a resposta, o painel espera `"completed"`. É possível ver “Confirmação incompleta” **com o atuador já acionado**. Antes de repetir, confira o equipamento e solicite nova leitura.
+**Acionamentos manuais.** Para `feed_manual` e `water_manual` o Mega retorna `result: "started"`, que confirma apenas o início. O painel mostra o módulo em operação e `cycle_monitor` aguarda uma leitura que indique o término ou a falha. Se a telemetria periódica não chegar antes, ele consulta o equipamento após o tempo máximo do ciclo. A espera é intencional, pois uma resposta longa ocupa a serial do Mega e poderia atrasar o fechamento da comporta.
 
 ## Agendas e configuração
 
 A tela de agenda trabalha com duas listas diárias e edições em passos de meia hora. Carregue os horários do equipamento para editar uma base conhecida. `set_schedule` envia as duas listas juntas. `remove_schedule` identifica módulo e horário. Uma confirmação de remoção pode marcar a cópia da agenda como desatualizada, exigindo nova consulta.
 
-O formulário de alimentação oferece **Salvar peso-alvo** e **Salvar configuração**. A primeira ação envia apenas `target_weight_g` e o Mega a recusa por faltar `max_duration_ms`. A segunda envia o grupo completo, que inclui esses dois campos. Com peso entre 1 e 500 g, duração entre 1000 e 120000 ms, módulo disponível e gravação bem-sucedida, o Mega pode salvar **peso e duração**. Ignora os parâmetros adicionais de reservatório e limpeza. A interface mescla os dados enviados na configuração confirmada em memória, portanto a confirmação visual do grupo completo pode exagerar o que foi gravado. Os valores iniciais do formulário são referências locais. Não existe consulta da configuração completa no protocolo.
+O Mega recusa uma agenda desabilitada que contenha horários. Ao pausar um módulo, o painel envia a lista vazia e guarda os horários em memória para reativá-los. Sair ou recarregar a página descarta essa cópia.
+
+O formulário de alimentação contém os dois parâmetros que o Mega grava, `target_weight_g` e `max_duration_ms`, e **Salvar configuração** os envia juntos. O Mega aceita peso entre 1 e 500 g e duração entre 1000 e 120000 ms, com o módulo disponível e gravação bem-sucedida. As referências dos reservatórios e o intervalo de limpeza são definidos no firmware. Os valores iniciais do formulário são referências locais. Não existe consulta da configuração completa no protocolo.
 
 A hidratação permite acompanhar a boia, solicitar o ciclo e configurar horários. O Mega recusa a configuração remota de parâmetros de bombeamento. A reposição automática segue a boia mesmo sem horário cadastrado.
 

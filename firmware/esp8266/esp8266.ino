@@ -72,6 +72,12 @@ unsigned long ultimaAtividadeUART = 0;
 uint8_t bufferComando[MAX_JSON];
 size_t tamanhoComandoPendente = 0;
 
+// Inicio da ultima consulta ao broker que nao trouxe mensagem. Um comando
+// recebido depois disso nao pode ser mais antigo que este instante.
+unsigned long ultimaConsultaMQTTVazia = 0;
+unsigned long referenciaComandoPendente = 0;
+bool mensagemMQTTRecebida = false;
+
 // Cada posicao guarda um JSON completo
 struct Mensagem {
   char json[MAX_JSON + 1];
@@ -106,6 +112,10 @@ const unsigned long ESPERA_FALHA_ENVIO_TELEMETRIA = 5000;
 const unsigned long TIMEOUT_ACK_COMANDO = 5000;
 const unsigned long TIMEOUT_RESPOSTA_COMANDO = 15000;
 
+// O painel desiste do ACK em 5 s. Um comando que esperou mais que este limite
+// e descartado, para nao acionar o equipamento depois da desistencia.
+const unsigned long VALIDADE_COMANDO = 3500;
+
 enum class TransacaoUART : uint8_t {
   LIVRE, AGUARDANDO_ACK, AGUARDANDO_RESPOSTA, AGUARDANDO_TELEMETRIA
 };
@@ -124,10 +134,11 @@ unsigned long ultimaFalhaPublicacao = 0;
 
 bool primeiraTentativaMQTT = true;
 
-// Envia o status uma vez por conexao MQTT estabelecida.
-// A flag e liberada quando o MQTT desconecta, permitindo novo envio
-// somente depois de uma reconexao.
-bool conectividadeEnviadaNestaConexao = false;
+// Ultimo estado de rede informado ao Mega. Um novo envio ocorre
+// somente quando o Wi-Fi ou o MQTT muda de estado.
+bool conectividadeInformada = false;
+bool wifiInformado = false;
+bool mqttInformado = false;
 
 // =============================================================
 // 6. VERIFICACAO BASICA DO JSON
@@ -467,6 +478,8 @@ void publicarFila() {
 void callback(char* topic, byte* payload,
               unsigned int length) {
 
+  mensagemMQTTRecebida = true;
+
   if (strcmp(topic, topico_comandos) != 0) {
     return;
   }
@@ -488,10 +501,29 @@ void callback(char* topic, byte* payload,
 
   memcpy(bufferComando, payload, length);
   tamanhoComandoPendente = length;
+  referenciaComandoPendente = ultimaConsultaMQTTVazia;
+}
+
+// Le uma mensagem do broker por chamada e registra quando nao havia nenhuma.
+void consultarMQTT() {
+  const unsigned long inicio = millis();
+  mensagemMQTTRecebida = false;
+  client.loop();
+  if (!mensagemMQTTRecebida) ultimaConsultaMQTTVazia = inicio;
 }
 
 void enviarComandoPendente() {
-  if (tamanhoComandoPendente == 0 ||
+  if (tamanhoComandoPendente == 0) return;
+
+  if (millis() - referenciaComandoPendente >= VALIDADE_COMANDO) {
+    tamanhoComandoPendente = 0;
+    avisoUART = "[MQTT] Comando vencido descartado.";
+    return;
+  }
+
+  // Publica as respostas anteriores antes de pedir outra. Cada comando
+  // gera ACK e resposta, e a fila guarda somente tres mensagens.
+  if (quantidadeFila != 0 ||
       transacaoUART != TransacaoUART::LIVRE || !uartLivre()) return;
 
   JsonDocument cabecalho;
@@ -572,29 +604,26 @@ void enviarEstadoConectividade() {
   bool wifiConectado = (WiFi.status() == WL_CONNECTED);
   bool mqttConectado = wifiConectado && client.connected();
 
-  // Aguarda a conexao MQTT. Se ela cair, prepara um novo envio
-  // para quando a proxima conexao for estabelecida.
-  if (!mqttConectado) {
-    conectividadeEnviadaNestaConexao = false;
-    return;
-  }
+  // Nao repete o status enquanto o estado da rede for o mesmo.
+  if (conectividadeInformada && wifiConectado == wifiInformado &&
+      mqttConectado == mqttInformado) return;
 
-  // Nao repete o status enquanto esta mesma conexao estiver ativa.
-  if (conectividadeEnviadaNestaConexao) return;
+  // A linha completa cabe no buffer de recepcao de 64 bytes do Mega.
+  const char* mensagem =
+      mqttConectado ? "{\"v\":\"1.0\",\"type\":\"connectivity\",\"wifi\":true,\"mqtt\":true}" :
+      wifiConectado ? "{\"v\":\"1.0\",\"type\":\"connectivity\",\"wifi\":true,\"mqtt\":false}" :
+                      "{\"v\":\"1.0\",\"type\":\"connectivity\",\"wifi\":false,\"mqtt\":false}";
+  const size_t tamanho = strlen(mensagem);
 
-  const char mensagem[] =
-      "{\"v\":\"1.0\",\"type\":\"connectivity\",\"wifi\":true,\"mqtt\":true}";
-
-  size_t enviados = portaMega.write(
-      (const uint8_t*)mensagem,
-      sizeof(mensagem) - 1
-  );
+  size_t enviados = portaMega.write((const uint8_t*)mensagem, tamanho);
   size_t newlineEnviado = portaMega.write((uint8_t)'\n');
   ultimaAtividadeUART = millis();
   silencioNecessarioUART = SILENCIO_UART;
 
-  if (enviados == sizeof(mensagem) - 1 && newlineEnviado == 1) {
-    conectividadeEnviadaNestaConexao = true;
+  if (enviados == tamanho && newlineEnviado == 1) {
+    conectividadeInformada = true;
+    wifiInformado = wifiConectado;
+    mqttInformado = mqttConectado;
   }
 }
 
@@ -663,7 +692,8 @@ void reconnect() {
         mqtt_user,
         mqtt_pass)) {
 
-    conectividadeEnviadaNestaConexao = false;
+    // A sessao limpa nao traz comandos anteriores a esta conexao.
+    ultimaConsultaMQTTVazia = millis();
     Serial.println("Conectado!");
 
     if (client.subscribe(topico_comandos, 1)) {
@@ -757,13 +787,15 @@ void loop() {
   mostrarAvisos();
   lerDadosDoMega();
 
+  // Informa a queda antes da reconexao, que pode bloquear por segundos.
+  enviarEstadoConectividade();
+
   gerenciarWiFi();
   reconnect();
   if (tamanhoComandoPendente == 0 && uartLivre() && client.connected()) {
-    client.loop();
+    consultarMQTT();
   }
   lerDadosDoMega();
-  enviarEstadoConectividade();
 
   // client.loop() pode enviar um PUBACK por TLS depois do callback.
   // Inicia a troca UART so depois da rede e le a resposta no proximo loop.
