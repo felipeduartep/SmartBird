@@ -1,11 +1,11 @@
 # SmartBird — Grafo candidato
 
-Revisão Git `b57a22d3df286a9ecfe37b5f5282cf0db8af8d4d`.
+Revisão Git `c7a279cb4127d2de8053be1f5902aa7e7ec1ad89`.
 
 | Recorte | Nós | Relações dirigidas | Hiperarestas |
 | --- | ---: | ---: | ---: |
-| Todo o corpus | 1265 | 3237 | 3 |
-| Domínio SmartBird | 711 | 1677 | 3 |
+| Todo o corpus | 1266 | 3241 | 3 |
+| Domínio SmartBird | 712 | 1681 | 3 |
 | Infraestrutura e testes | 454 | 1172 | 0 |
 
 Os recortes induzidos omitem relações com endpoints fora do recorte.
@@ -15,18 +15,18 @@ O grafo completo tem 108 pares dirigidos com múltiplos tipos de relação.
 
 | Estado | Registros |
 | --- | ---: |
-| Confirmados | 343 |
-| Novos confirmados | 7 |
-| Pendentes de revisão | 0 |
-| Invalidados ou substituídos | 7 |
+| Confirmados | 290 |
+| Novos confirmados | 0 |
+| Pendentes de revisão | 48 |
+| Invalidados ou substituídos | 12 |
 
 O inventário semântico mantém o histórico e as pendências. O grafo inclui os registros confirmados.
 
 ## Hiperarestas históricas
 
 - Diagnóstico no painel: terminal, simulador e envio manual — `reference_updated`.
-- Percurso de comando, ACK e resposta — `reference_updated`.
-- Reposição por boia com reserva de origem e relé — `reference_updated`.
+- Percurso de comando, ACK e resposta — `preserved`.
+- Reposição por boia com reserva de origem e relé — `preserved`.
 
 ## Formatos
 
