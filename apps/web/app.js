@@ -10,8 +10,11 @@
   const STORAGE_KEY = 'smartbird.connection.v2';
   const MAX_PAYLOAD_BYTES = 1024;
   const MAX_SCHEDULE_TIMES = 4;
-  const SECONDS_PER_HOUR = 3600;
-  const MAX_CLEANING_INTERVAL_SECONDS = 0xFFFFFFFF;
+  // A ponte envia telemetria a cada 60 s. O limite tolera a perda de uma amostra.
+  const READING_MAX_AGE_MS = 150000;
+  const FRESHNESS_CHECK_MS = 15000;
+  const DEFAULT_CYCLE_MS = 15000;
+  const CYCLE_MARGIN_MS = 1000;
   const MODULES = {
     feeding: { label: 'Alimentação', action: 'feed_manual', button: 'feed', caption: 'Alimentar agora' },
     watering: { label: 'Hidratação', action: 'water_manual', button: 'water', caption: 'Repor água agora' }
@@ -21,29 +24,10 @@
       {
         title: 'Dosagem',
         icon: 'scale-balanced',
-        hint: 'Peso-alvo de 1 a 500 g. O tempo do servo é uma referência local.',
+        hint: 'Peso-alvo de 1 a 500 g. A comporta fecha ao atingir o peso ou o tempo máximo, de 1.000 a 120.000 ms.',
         fields: [
-          ['target_weight_g', 'Peso-alvo (g)', 20],
-          ['max_duration_ms', 'Tempo máximo do servo (ms)', 5000, 'integer']
-        ]
-      },
-      {
-        title: 'Calibração do reservatório',
-        icon: 'ruler-vertical',
-        hint: 'A altura útil deve ser menor ou igual à distância de referência. Use limiares de 0 a 100%, com o baixo menor que o cheio.',
-        fields: [
-          ['reference_distance_cm', 'Distância de referência (cm)', 25],
-          ['useful_height_cm', 'Altura útil (cm)', 20],
-          ['low_threshold_percent', 'Limiar de nível baixo (%)', 20, 'percent'],
-          ['full_threshold_percent', 'Limiar de nível cheio (%)', 95, 'percent']
-        ]
-      },
-      {
-        title: 'Higienização',
-        icon: 'broom',
-        hint: 'Intervalo de referência entre os lembretes de limpeza.',
-        fields: [
-          ['cleaning_interval_seconds', 'Intervalo de limpeza (h)', 48 * SECONDS_PER_HOUR, 'integer', SECONDS_PER_HOUR]
+          ['target_weight_g', 'Peso-alvo (g)', 20, 1, 500],
+          ['max_duration_ms', 'Tempo máximo da comporta (ms)', 15000, 1000, 120000, 'integer']
         ]
       }
     ]
@@ -75,7 +59,6 @@
     typeof deviceId === 'string' && /^[a-z\d_-]+$/i.test(deviceId);
   const isTime = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   const isScheduleSlot = (value) => isTime(value) && /:(00|30)$/.test(value);
-  const isFirmwareTargetWeight = (value) => Number.isFinite(value) && value >= 1 && value <= 500;
   const scheduleHourOptions = Array.from({ length: 24 }, (_, hour) => {
     const label = String(hour).padStart(2, '0');
     return `<option value="${label}">${label}</option>`;
@@ -87,6 +70,7 @@
   const equipmentState = () => ({
     status: {}, reservoirs: {}, containers: {}, pumpOn: null, cleaningDue: null, updatedAt: null, systemInfo: {},
     schedule: null, draft: null, draftBase: null, scheduleStale: false,
+    pausedTimes: {}, cycles: new Map(),
     confirmedConfig: {}, configDrafts: {}, missed: [], decidedMissed: new Set(), eventScope: { closed: false }
   });
   const AppState = {
@@ -255,7 +239,7 @@
       }
       UIController.render();
       if (firstConnection) $('dashboard-title').focus();
-      //if (!diagnostics.active?.()) this.initialize();
+      if (!diagnostics.active?.()) this.initialize();
     },
     failure(client, message = 'Falha na conexão com o EMQX. Verifique as credenciais e as configurações do broker.') {
       if (client && client !== this.client) return;
@@ -266,7 +250,6 @@
           const equipment = AppState.equipment;
           telemetry_handler.invalidateFreshness(equipment);
           equipment.scheduleStale = Boolean(equipment.schedule);
-          equipment.status = {};
           command_service.cancelAll(true);
         }
         const delay = this.retryDelay;
@@ -367,8 +350,9 @@
         if (!quiet) ToastService.show('Agenda em atualização', 'Aguarde a confirmação do comando anterior.', 'warning');
         return false;
       }
+      let schedule = null;
       if (action === 'set_schedule') {
-        const schedule = ScheduleManager.normalize(data);
+        schedule = ScheduleManager.normalize(data);
         if (!schedule) {
           ToastService.show('Agenda inválida', 'Confira os horários de alimentação e hidratação.', 'warning');
           return false;
@@ -378,7 +362,7 @@
           ToastService.show('Horário fora do intervalo', warning, 'warning');
           return false;
         }
-        data = schedule;
+        data = ScheduleManager.toFirmware(schedule);
       }
       let id;
       do {
@@ -391,7 +375,7 @@
         return false;
       }
       const command = {
-        id, action, data: JSON.parse(payload).data, payload, quiet, useCurrentTime, state: 'queued', timer: null
+        id, action, data: JSON.parse(payload).data, schedule, payload, quiet, useCurrentTime, state: 'queued', timer: null
       };
       pendingCommands.set(id, command);
       UIController.commandFeedback(action);
@@ -475,6 +459,10 @@
       if (message?.v !== '1.0' || message.source !== 'arduino') return;
       if (message.type === 'telemetry' && isRecord(message.data)) {
         telemetry_handler.apply(message.data);
+        // A telemetria não traz o estado geral, apagado quando o equipamento fica em silêncio.
+        if (!AppState.equipment.status.system && command_service.available()) {
+          command_service.send('get_status', {}, { quiet: true });
+        }
         UIController.render();
       }
       if (message.type === 'event') event_handler.receive(message);
@@ -547,8 +535,11 @@
       switch (command.action) {
         case 'get_status':
           telemetry_handler.apply(data);
-          for (const key of ['system', 'feeding', 'watering', 'maintenance', 'rtc']) {
+          for (const key of ['system', 'maintenance', 'rtc']) {
             if (typeof data[key] === 'string') equipment.status[key] = data[key];
+          }
+          for (const module of Object.keys(MODULES)) {
+            if (typeof data[module] === 'string') telemetry_handler.updateModule(module, data[module]);
           }
           if (data.maintenance === 'normal') telemetry_handler.updateCleaning(false);
           if (data.maintenance === 'cleaning_due') telemetry_handler.updateCleaning(true);
@@ -558,7 +549,7 @@
         case 'get_schedule':
           return ScheduleManager.load(data);
         case 'set_schedule':
-          return data.schedule_updated === true && ScheduleManager.load(command.data, true);
+          return data.schedule_updated === true && ScheduleManager.saved(command);
         case 'remove_schedule':
           if (data.removed !== true) return false;
           equipment.scheduleStale = Boolean(equipment.schedule);
@@ -569,12 +560,9 @@
         case 'feed_manual':
         case 'water_manual': {
           const module = command.action === 'feed_manual' ? 'feeding' : 'watering';
-          if (data.module !== module || data.result !== 'completed') return false;
-          equipment.status[module] = 'completed';
-          if (module === 'watering') {
-            equipment.pumpOn = false;
-            telemetry_handler.updateKnownWaterBowlLevel('ok');
-          }
+          // O Mega confirma o início. O término chega depois, pela telemetria.
+          if (data.module !== module || data.result !== 'started') return false;
+          cycle_monitor.start(module);
           return true;
         }
         case 'ack_cleaning':
@@ -582,12 +570,9 @@
           telemetry_handler.updateCleaning(false);
           return true;
         case 'set_feeding_config':
-          if (data.configuration_updated !== true || (owns(data, 'target_weight_g') &&
-            (!Number.isFinite(data.target_weight_g) || data.target_weight_g <= 0))) return false;
-          equipment.confirmedConfig.feeding = {
-            ...equipment.confirmedConfig.feeding, ...command.data,
-            target_weight_g: data.target_weight_g ?? command.data.target_weight_g
-          };
+          if (data.configuration_updated !== true ||
+            !CONFIG_FIELDS.feeding.every(([key]) => Number.isFinite(data[key]))) return false;
+          equipment.confirmedConfig.feeding = { ...command.data };
           return true;
         case 'sync_time':
           if (data.rtc_updated !== true) return false;
@@ -599,7 +584,7 @@
     },
     successLabel(action) {
       const labels = {
-        feed_manual: 'Ciclo de alimentação concluído.', water_manual: 'Ciclo de hidratação concluído.',
+        feed_manual: 'Ciclo de alimentação iniciado.', water_manual: 'Ciclo de hidratação iniciado.',
         set_schedule: 'Agendamentos salvos.', set_feeding_config: 'Configuração de alimentação gravada.',
         ack_cleaning: 'Lembrete de limpeza reiniciado.',
         sync_time: 'Relógio sincronizado.', get_status: 'Status atualizado.', get_telemetry: 'Leituras atualizadas.',
@@ -610,9 +595,57 @@
     }
   };
 
+  // cycle_monitor acompanha um ciclo manual até uma leitura indicar o término.
+  const cycle_monitor = {
+    start(module) {
+      const equipment = AppState.equipment;
+      this.end(module);
+      equipment.status[module] = 'running';
+      if (module === 'watering') equipment.pumpOn = true;
+      const limit = (module === 'feeding' && equipment.confirmedConfig.feeding?.max_duration_ms) || DEFAULT_CYCLE_MS;
+      this.schedule(equipment, module, limit + CYCLE_MARGIN_MS);
+    },
+    // Consulta só após o tempo máximo do ciclo. Uma resposta longa ocupa a serial
+    // do Mega e poderia atrasar o fechamento da comporta.
+    schedule(equipment, module, delay) {
+      equipment.cycles.set(module, setTimeout(() => {
+        if (equipment !== AppState.equipment) return;
+        if (command_service.available()) command_service.send('get_telemetry', {}, { quiet: true });
+        this.schedule(equipment, module, delay);
+      }, delay));
+    },
+    end(module, equipment = AppState.equipment) {
+      clearTimeout(equipment.cycles.get(module));
+      return equipment.cycles.delete(module);
+    }
+  };
+
   // telemetry_handler
   const telemetry_handler = {
+    updateModule(module, state) {
+      AppState.equipment.status[module] = state;
+      if (['running', 'checking'].includes(state) || !cycle_monitor.end(module)) return;
+      const { label } = MODULES[module];
+      if (state === 'error') {
+        ToastService.show('Ciclo interrompido', label + ' · O equipamento informou uma falha. Confira o pote e o mecanismo.', 'danger');
+      } else {
+        ToastService.show('Ciclo encerrado', label + ' concluída. Confira o pote.');
+      }
+    },
+    // Sem telemetria recente, a última leitura deixa de valer como estado atual.
+    checkFreshness() {
+      const { signedIn, connection, equipment } = AppState;
+      if (!signedIn || connection !== 'online' || diagnostics.active?.() || !equipment.updatedAt ||
+        Date.now() - equipment.updatedAt.getTime() < READING_MAX_AGE_MS) return;
+      const readings = [...Object.values(equipment.reservoirs), ...Object.values(equipment.containers)];
+      if (readings.every((reading) => reading.stale)) return;
+      this.invalidateFreshness(equipment);
+      ToastService.show('Sem leituras recentes', 'O equipamento parou de enviar dados. Verifique se o ESP8266 e o Arduino estão ligados e conectados.', 'warning');
+      UIController.render();
+    },
     invalidateFreshness(equipment) {
+      for (const module of Object.keys(MODULES)) cycle_monitor.end(module, equipment);
+      equipment.status = {};
       for (const reading of [...Object.values(equipment.reservoirs), ...Object.values(equipment.containers)]) {
         reading.stale = true;
       }
@@ -665,7 +698,7 @@
         equipment.pumpOn = typeof data.watering.pump_on === 'boolean' ? data.watering.pump_on : null;
       }
       for (const module of Object.keys(MODULES)) {
-        if (typeof data[module]?.state === 'string') equipment.status[module] = data[module].state;
+        if (typeof data[module]?.state === 'string') this.updateModule(module, data[module].state);
       }
       if (typeof data.maintenance?.cleaning_due === 'boolean') this.updateCleaning(data.maintenance.cleaning_due);
       if (receivedReading) equipment.updatedAt = new Date();
@@ -722,6 +755,7 @@
             if (data.level_state === 'ok') telemetry_handler.updateKnownWaterBowlLevel('ok');
           }
           const origin = { scheduled: 'programada', manual: 'manual', automatic: 'automática' };
+          cycle_monitor.end(module);
           equipment.status[module] = 'completed';
           text = MODULES[module].label + (owns(origin, data.origin) ? ' ' + origin[data.origin] : '') + ' concluída.';
           break;
@@ -880,6 +914,18 @@
       }
       return schedule;
     },
+    // O Mega recusa uma agenda pausada que contenha horários.
+    toFirmware(schedule) {
+      return Object.fromEntries(Object.entries(schedule).map(([module, { enabled, times }]) => {
+        const active = enabled && times.length > 0;
+        return [module, { enabled: active, times: active ? times : [] }];
+      }));
+    },
+    saved({ schedule, data }) {
+      const { pausedTimes } = AppState.equipment;
+      for (const module of Object.keys(MODULES)) pausedTimes[module] = schedule[module].enabled ? [] : schedule[module].times;
+      return this.load(data, true);
+    },
     slotWarning(schedule) {
       if (!schedule) return '';
       const invalid = Object.entries(MODULES).flatMap(([module, { label }]) => {
@@ -892,6 +938,11 @@
       const schedule = this.normalize(data);
       if (!schedule) return false;
       const equipment = AppState.equipment;
+      // O equipamento não guarda horários pausados. O painel os mantém durante a sessão.
+      for (const [module, value] of Object.entries(schedule)) {
+        if (value.enabled) delete equipment.pausedTimes[module];
+        else if (!value.times.length) value.times = [...(equipment.pausedTimes[module] ?? [])];
+      }
       equipment.schedule = schedule;
       equipment.scheduleStale = false;
       if (!equipment.draft || saved || !this.dirty() || JSON.stringify(equipment.draft) === JSON.stringify(schedule)) {
@@ -928,7 +979,9 @@
         scheduleStale ? ['Consulte a agenda antes de salvar.', 'warning'] :
         slotWarning ? [slotWarning, 'warning'] :
         this.dirty() ? ['Alterações aguardando envio.', 'warning'] :
-        draft ? [diagnostics.active?.() ? 'Agenda confirmada pelo simulador.' : 'Agenda confirmada pelo equipamento.', 'success'] :
+        draft ? [(diagnostics.active?.() ? 'Agenda confirmada pelo simulador.' : 'Agenda confirmada pelo equipamento.') +
+          (Object.values(draft).some(({ enabled, times }) => !enabled && times.length) ?
+            ' Os horários pausados ficam guardados só até você sair ou recarregar o painel.' : ''), 'success'] :
         ['Aguardando a agenda do equipamento.', 'neutral'];
       UIController.setStatus($('schedule-status'), ...status);
       const signature = JSON.stringify([draft, locked]);
@@ -1138,21 +1191,11 @@
       if (!isRecord(values) || Object.keys(values).length !== CONFIG_FIELDS[module].length) {
         return { schema: 'Informe todos os campos do módulo com os nomes definidos no protocolo.' };
       }
-      for (const [key, label, , type] of CONFIG_FIELDS[module]) {
+      for (const [key, label, , min, max, type] of CONFIG_FIELDS[module]) {
         const value = values[key];
-        if (!Number.isFinite(value) || value < 0) errors[key] = label + ' deve ser um número maior ou igual a zero.';
-        else if (type === 'percent' && value > 100) errors[key] = label + ' deve estar entre 0 e 100.';
-        else if (type === 'integer' && !Number.isSafeInteger(value)) errors[key] = label + ' deve ser um número inteiro.';
-      }
-      if (values.low_threshold_percent >= values.full_threshold_percent) {
-        errors.low_threshold_percent = 'O limiar de nível baixo deve ser menor que o de nível cheio.';
-      }
-      if (values.useful_height_cm > values.reference_distance_cm) {
-        errors.useful_height_cm = 'A altura útil deve ser menor ou igual à distância de referência.';
-      }
-      if (values.cleaning_interval_seconds > MAX_CLEANING_INTERVAL_SECONDS) {
-        errors.cleaning_interval_seconds = 'O intervalo de limpeza excede o limite de ' +
-          numberFormat.format(MAX_CLEANING_INTERVAL_SECONDS) + ' segundos.';
+        if (!Number.isFinite(value) || value < min || value > max) {
+          errors[key] = label + ' deve estar entre ' + numberFormat.format(min) + ' e ' + numberFormat.format(max) + '.';
+        } else if (type === 'integer' && !Number.isSafeInteger(value)) errors[key] = label + ' deve ser um número inteiro.';
       }
       return errors;
     },
@@ -1165,15 +1208,14 @@
         form.noValidate = true;
         form.innerHTML = `
           <h2 class="panel-title"><span class="icon-box"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span></h2>
-          <p class="settings-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>O firmware atual do Arduino aceita apenas o peso-alvo. O envio da configuração completa requer uma versão compatível.</p>
+          <p class="settings-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>O Arduino grava o peso-alvo e o tempo máximo juntos. A calibração dos reservatórios e o intervalo de limpeza são definidos no firmware.</p>
           <div class="config-fields"></div>
           <div class="config-actions">
             <div class="save-status">
               <p class="status-line config-status neutral" role="status"></p>
               <p id="config-feedback" class="status-line" hidden></p>
             </div>
-            <button class="button primary config-full-save" type="submit">Salvar configuração</button>
-            <button class="button accent" type="submit" value="target-weight"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar peso-alvo</button>
+            <button class="button accent" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Salvar configuração</button>
           </div>`;
         form.querySelector('h2').append(MODULES[module].label);
         for (const group of CONFIG_GROUPS[module]) {
@@ -1186,7 +1228,7 @@
           hint.textContent = group.hint;
           const grid = document.createElement('div');
           grid.className = 'field-grid';
-          for (const [key, caption, initial, type, scale = 1] of group.fields) {
+          for (const [key, caption, initial, min, max, type] of group.fields) {
             const field = document.createElement('div');
             field.className = 'config-field';
             const label = document.createElement('label');
@@ -1195,11 +1237,11 @@
             label.htmlFor = input.id;
             label.textContent = caption;
             input.type = 'number';
-            input.min = '0';
-            input.step = type === 'integer' && scale === 1 ? '1' : 'any';
-            if (type === 'percent') input.max = '100';
+            input.min = String(min);
+            input.max = String(max);
+            input.step = type === 'integer' ? '1' : 'any';
             input.name = key;
-            input.defaultValue = String(initial / scale);
+            input.defaultValue = String(initial);
             input.required = true;
             const error = document.createElement('p');
             error.className = 'error-text';
@@ -1219,12 +1261,6 @@
         form.addEventListener('submit', (event) => {
           event.preventDefault();
           const values = this.read(form, module);
-          if (event.submitter?.value === 'target-weight') {
-            if (isFirmwareTargetWeight(values.target_weight_g)) {
-              command_service.send('set_feeding_config', { target_weight_g: values.target_weight_g }, { quiet: true });
-            }
-            return;
-          }
           if (!Object.keys(this.validate(module, values)).length) {
             command_service.send('set_' + module + '_config', values, { quiet: true });
           }
@@ -1233,10 +1269,7 @@
       }
     },
     read(form, module) {
-      return Object.fromEntries(CONFIG_FIELDS[module].map(([key, , , , scale = 1]) => {
-        const value = form.elements[key].valueAsNumber;
-        return [key, scale !== 1 && value >= 0 ? Math.round(value * scale) : value];
-      }));
+      return Object.fromEntries(CONFIG_FIELDS[module].map(([key]) => [key, form.elements[key].valueAsNumber]));
     },
     render() {
       const equipment = AppState.equipment;
@@ -1245,8 +1278,8 @@
         const draft = equipment.configDrafts[module];
         const confirmed = equipment.confirmedConfig[module];
         if (this.equipment !== equipment) {
-          for (const [key, , initial, , scale = 1] of fields) {
-            form.elements[key].value = draft?.[key] ?? (confirmed?.[key] ?? initial) / scale;
+          for (const [key, , initial] of fields) {
+            form.elements[key].value = draft?.[key] ?? confirmed?.[key] ?? initial;
           }
         }
         const values = this.read(form, module);
@@ -1254,7 +1287,6 @@
         const hasErrors = Object.keys(errors).length > 0;
         const pending = command_service.pending('set_' + module + '_config');
         const same = confirmed && fields.every(([key]) => confirmed[key] === values[key]);
-        const sameTarget = confirmed && confirmed.target_weight_g === values.target_weight_g;
         for (const [key] of fields) {
           const input = form.elements[key];
           input.disabled = Boolean(pending);
@@ -1268,14 +1300,12 @@
         const source = diagnostics.active?.() ? 'simulador' : 'equipamento';
         const message = pending ? [UIController.phase(pending), 'info'] :
           same ? ['Configuração confirmada pelo ' + source + '.', 'success'] :
-          sameTarget ? ['Peso-alvo confirmado pelo ' + source + '. Há outros campos a confirmar.', 'success'] :
           hasErrors ? [errors.schema || 'Revise os campos destacados.', 'danger'] :
           confirmed ? ['Alterações ainda não confirmadas.', 'warning'] :
           ['Valores de referência. O protocolo não consulta a configuração atual do Arduino.', 'neutral'];
         UIController.setStatus(status, ...message);
         const locked = !command_service.available() || Boolean(pending);
-        form.querySelector('button[value="target-weight"]').disabled = locked || !isFirmwareTargetWeight(values.target_weight_g);
-        form.querySelector('button.primary').disabled = locked || hasErrors;
+        form.querySelector('button[type="submit"]').disabled = locked || hasErrors;
       }
       this.equipment = equipment;
     }
@@ -1454,10 +1484,7 @@
         this.setStatus($(key + '-state'), ...(owns(STATUS_LABELS, state) ? STATUS_LABELS[state] : ['Aguardando status', 'neutral']));
       }
       const cleaning = equipment.cleaningDue;
-      const interval = equipment.confirmedConfig.feeding?.cleaning_interval_seconds;
-      const intervalLabel = interval % SECONDS_PER_HOUR === 0 ?
-        numberFormat.format(interval / SECONDS_PER_HOUR) + ' h' : numberFormat.format(interval) + ' s';
-      const cleaningText = cleaning === true ? (interval == null ? 'Limpeza necessária · Prazo atingido' : 'Limpeza necessária · Prazo de ' + intervalLabel + ' atingido') :
+      const cleaningText = cleaning === true ? 'Limpeza necessária · Prazo atingido' :
         cleaning === false ? 'Higienização em dia' : 'Aguardando status';
       this.setStatus($('cleaning-state'), cleaningText, cleaning === true ? 'warning' : cleaning === false ? 'success' : 'neutral');
       this.reservoir('food', equipment.reservoirs.food);
@@ -1585,6 +1612,7 @@
       command_service.cancelAll();
       AppState.connection = 'offline';
       AppState.settings = null;
+      telemetry_handler.invalidateFreshness(AppState.equipment);
       AppState.equipment = equipmentState();
       AppState.history = [];
       diagnostics.reset?.();
@@ -1665,6 +1693,7 @@
       }
       $('events-dialog').addEventListener('close', () => event_handler.review());
       diagnostics.mount?.();
+      setInterval(() => telemetry_handler.checkFreshness(), FRESHNESS_CHECK_MS);
       this.render();
       if (typeof window.Paho?.MQTT?.Client === 'function' && typeof window.Paho.MQTT.Message === 'function') {
         const controls = $('login-controls');
@@ -1730,7 +1759,6 @@
         this.pumpFailure = false;
         telemetry_handler.invalidateFreshness(AppState.equipment);
         AppState.equipment.scheduleStale = Boolean(AppState.equipment.schedule);
-        AppState.equipment.status = {};
       }
       UIController.render();
       if (command_service.available()) mqtt_client.initialize();
@@ -1775,46 +1803,39 @@
       return null;
     },
     send(command) {
-      const watering = command.action === 'water_manual';
-      const feeding = command.action === 'feed_manual';
+      const module = Object.keys(MODULES).find((key) => MODULES[key].action === command.action);
       this.after(400, () => {
         if (pendingCommands.get(command.id) !== command) return;
-        const telemetry = watering ? this.telemetry() : null;
         let error = null;
-        if (watering) error = this.wateringError(telemetry, true);
-        if (feeding) error = feedingSafetyError(AppState.equipment);
+        if (module === 'watering') error = this.wateringError(this.telemetry(), true);
+        if (module === 'feeding') error = feedingSafetyError(AppState.equipment);
         if (error) {
           this.emit('ack', { id: command.id, status: 'rejected', error });
           return;
         }
         this.emit('ack', { id: command.id, status: 'accepted' });
-        if (watering && !this.pumpFailure) {
-          telemetry.watering.state = 'running';
-          telemetry.watering.pump_on = true;
-          this.emit('telemetry', { data: telemetry });
-        }
+        // Como no Mega, a resposta de um acionamento confirma apenas o início.
+        if (module) this.emit('response', { id: command.id, status: 'success', data: { module, result: 'started' } });
+        this.after(1600, () => {
+          if (module) this.finishCycle(module);
+          else this.emit('response', { id: command.id, status: 'success', data: this.result(command) });
+        });
       });
-      this.after(2000, () => {
-        //if (pendingCommands.get(command.id) !== command) return;
-        if (watering) {
-          const telemetry = this.telemetry();
-          const error = this.pumpFailure ? this.pumpError() : this.wateringError(telemetry, false);
-          this.pumpFailure = false;
-          telemetry.watering.pump_on = false;
-          telemetry.watering.state = error ? 'error' : 'completed';
-          if (!error) {
-            telemetry.containers.water_bowl = { level_state: 'ok', low: false, valid: true };
-            telemetry.watering.bowl_level = 'ok';
-          }
-          this.emit('telemetry', { data: telemetry });
-          if (error) {
-            this.emit('response', { id: command.id, status: 'failure', error });
-            return;
-          }
+    },
+    finishCycle(module) {
+      const telemetry = this.telemetry();
+      let error = null;
+      if (module === 'watering') {
+        error = this.pumpFailure ? this.pumpError() : this.wateringError(telemetry, false);
+        this.pumpFailure = false;
+        telemetry.watering.pump_on = false;
+        if (!error) {
+          telemetry.containers.water_bowl = { level_state: 'ok', low: false, valid: true };
+          telemetry.watering.bowl_level = 'ok';
         }
-        const data = this.result(command);
-        this.emit('response', { id: command.id, status: 'success', data });
-      });
+      }
+      telemetry[module].state = error ? 'error' : 'completed';
+      this.emit('telemetry', { data: telemetry });
     },
     result({ action, data }) {
       switch (action) {
@@ -1831,8 +1852,6 @@
         case 'get_schedule': return this.schedule;
         case 'get_system_info':
           return { device: 'smartbird', controller: 'arduino_mega_2560', firmware_version: '0.1.0', protocol_version: '1.0' };
-        case 'feed_manual': return { module: 'feeding', result: 'completed' };
-        case 'water_manual': return { module: 'watering', result: 'completed' };
         case 'ack_cleaning': return { cleaning_due: false, maintenance_timer_reset: true };
         case 'set_schedule':
           this.schedule = copy(data);
@@ -1841,8 +1860,7 @@
           this.schedule[data.module].times = this.schedule[data.module].times.filter((time) => time !== data.time);
           return { ...data, removed: true };
         case 'set_feeding_config':
-          return Object.keys(data).length === 1 ? { configuration_updated: true, target_weight_g: data.target_weight_g } :
-            { configuration_updated: true };
+          return { configuration_updated: true, ...data };
         case 'sync_time': return { rtc_updated: true, datetime: data.datetime };
       }
     },
@@ -1947,9 +1965,6 @@
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(data.datetime) && Number.isFinite(Date.parse(data.datetime))) payload = data;
     for (const module of Object.keys(CONFIG_FIELDS)) {
       if (action === 'set_' + module + '_config' && !Object.keys(ConfigManager.validate(module, data)).length) payload = data;
-    }
-    if (action === 'set_feeding_config' && Object.keys(data).length === 1 && isFirmwareTargetWeight(data.target_weight_g)) {
-      payload = data;
     }
     if (!payload) {
       ToastService.show('Comando inválido', 'Use uma ação do protocolo v1.0 e os parâmetros previstos para ela.', 'danger');

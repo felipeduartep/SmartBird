@@ -82,9 +82,9 @@ A antiga sequência de trabalho continua útil para demonstrações: validar cad
 
 ## Limitações e evolução
 
-A boia de dois fios não diferencia nível adequado de cabo aberto. A telemetria de bomba e comporta reflete saídas lógicas. A ponte tem fila finita e sua configuração TLS atual dispensa a verificação do certificado do servidor. O atalho de peso-alvo do painel omite a duração exigida pelo Mega. Nos acionamentos manuais, o Mega confirma o início e o painel espera uma confirmação de término. Essas limitações afetam a interpretação de testes mesmo quando a comunicação funciona.
+A boia de dois fios não diferencia nível adequado de cabo aberto. A telemetria de bomba e comporta reflete saídas lógicas. A ponte tem fila finita e sua configuração TLS atual dispensa a verificação do certificado do servidor. Nos acionamentos manuais, o Mega confirma o início e o painel deduz o término pelas leituras seguintes. Essas limitações afetam a interpretação de testes mesmo quando a comunicação funciona.
 
-A equipe informou compilação dos dois firmwares, testes locais das aplicações e aprovação da validação estrutural experimental do Graphify. A confirmação elétrica da montagem, a calibração dos sensores e os ensaios de falha e recuperação exigem bancada. Como evolução do protótipo, fazem sentido alinhar o formulário ao contrato, validar a identidade do broker e estudar sensores de fluxo ou supervisão de cabo. A versão 2.3 também discutiu, como possibilidades, um aplicativo móvel, séries históricas de consumo, monitoramento de temperatura/umidade e câmera. Esses itens permanecem propostas históricas. Uma versão comercial constitui outro projeto.
+A equipe informou compilação dos dois firmwares, testes locais das aplicações e aprovação da validação estrutural experimental do Graphify. A confirmação elétrica da montagem, a calibração dos sensores e os ensaios de falha e recuperação exigem bancada. Como evolução do protótipo, fazem sentido validar a identidade do broker e estudar sensores de fluxo ou supervisão de cabo. A versão 2.3 também discutiu, como possibilidades, um aplicativo móvel, séries históricas de consumo, monitoramento de temperatura/umidade e câmera. Esses itens permanecem propostas históricas. Uma versão comercial constitui outro projeto.
 
 ## Glossário
 

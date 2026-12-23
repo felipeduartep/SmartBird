@@ -853,13 +853,6 @@ details[open] .reading-chevron { rotate: 225deg; }
 .config-field .error-text { margin-top: .35rem; line-height: 1.35; }
 .config-actions { padding-top: 1rem; border-top: 1px solid var(--module-line); }
 .config-actions .save-status { flex-basis: 100%; }
-.config-actions .config-full-save {
-  --button-fill: var(--paper);
-  --button-line: var(--input-line);
-  --button-ink: var(--sb-primary);
-  --button-hover: #eff5eb;
-  --button-hover-line: var(--green-mark);
-}
 .settings-facts > div { padding: .75rem 0; border-bottom: 1px solid var(--module-line); }
 .settings-facts > div:first-child { padding-top: 0; }
 .settings-facts > div:last-child { border: 0; padding-bottom: 0; }

@@ -18,7 +18,7 @@ O SmartBird acompanha a ração e a água e pode completar os potes automaticame
 | Potinhos | Conferir o peso da ração e se a água do bebedouro está baixa ou adequada. |
 | Próxima Ação | Consultar o próximo horário. Pressione OK para editar a agenda local. |
 | Manutenção | Ver o lembrete e, depois de limpar, confirmar com OK. |
-| Conectividade | Ver a última indicação recebida da ponte. Uma indicação positiva pode permanecer depois que a rede cai. |
+| Conectividade | Ver a última indicação recebida da ponte. Ela muda quando a rede cai, mas permanece se a própria ponte desligar. |
 
 Para cadastrar ou ajustar um horário no visor, abra **Próxima Ação** com OK. Use próximo para escolher alimentação ou hidratação e confirme. Percorra as quatro posições com próximo, abra a desejada com OK e use anterior/próximo para recuar ou avançar meia hora. Pressione OK, confira a opção de salvar e confirme. Volte à tela de consulta e verifique o horário.
 
@@ -27,12 +27,12 @@ Para cadastrar ou ajustar um horário no visor, abra **Próxima Ação** com OK.
 Abra o endereço do painel fornecido pela equipe ou o link na página de apresentação. Use a conta de acesso fornecida e o identificador do equipamento. Em computador compartilhado, deixe desmarcada a opção **Lembrar configurações da gaiola neste dispositivo**. O painel precisa de conexão com o serviço de mensagens. O visor físico continua útil sem internet.
 
 1. Após entrar, confirme qual equipamento está selecionado e se o aviso **Simulador ativo** está ausente. Com esse aviso, as leituras e ações se referem a um teste.
-2. Atualize o painel e confira a hora da última leitura. Se o relógio estiver incorreto, confira a hora do computador ou celular antes de usar a opção de sincronizar.
-3. Em **Agendamentos**, carregue os horários atuais, edite alimentação e hidratação e salve. São até quatro horários diários por módulo. Confira a confirmação e consulte a agenda de novo, inclusive após remover um horário.
-4. Na alimentação, o peso-alvo representa o **peso total de ração desejado no pote**. Use os valores de peso e duração definidos pela equipe para essa unidade. A opção **Salvar peso-alvo** isolada é recusada pelo equipamento atual. **Salvar configuração** envia peso e duração juntos. Outros campos mostrados, como parâmetros do reservatório, não são gravados pelo equipamento nessa operação.
+2. Confira antes a hora do computador ou celular. Ao conectar, o painel ajusta o relógio do equipamento por ela e carrega as leituras. Confira também a hora da última leitura.
+3. Em **Agendamentos**, carregue os horários atuais, edite alimentação e hidratação e salve. São até quatro horários diários por módulo. Confira a confirmação e consulte a agenda de novo, inclusive após remover um horário. Ao pausar uma rotina, os horários ficam guardados só até você sair ou recarregar o painel. Anote-os se quiser retomá-los depois.
+4. Na alimentação, o peso-alvo representa o **peso total de ração desejado no pote**. Use os valores de peso e duração definidos pela equipe para essa unidade. **Salvar configuração** grava os dois juntos.
 5. A água é reposta quando a boia indica nível baixo e existe água suficiente na origem. Você pode definir horários ou pedir um ciclo manual. Com o pote adequado, o equipamento pode atender um horário sem ligar a bomba. O painel não ajusta o tempo máximo de bombeamento.
 
-**Ao pedir alimentação ou água manualmente**, fique perto do equipamento, confirme o pedido uma vez e acompanhe o pote. A mensagem “Confirmação incompleta” pode aparecer mesmo quando o ciclo começou. Observe o mecanismo e atualize as leituras antes de considerar outra tentativa.
+**Ao pedir alimentação ou água manualmente**, fique perto do equipamento, confirme o pedido uma vez e acompanhe o pote. O painel avisa quando o ciclo começa e, depois de uma nova leitura, quando termina ou falha. O aviso de término pode demorar mais que o ciclo. Observe o mecanismo antes de considerar outra tentativa.
 
 ## Entender leituras e alertas
 

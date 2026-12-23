@@ -24,4 +24,4 @@ A conta de consulta pode receber o status publicado. O painel envia até as cons
 
 Na Vercel, configure `apps/web` como raiz do projeto. No preview HTTPS, confirme o carregamento da página e dos recursos, a diretiva `form-action 'none'` e a conexão WSS. Para verificar assinatura, comandos, ACKs, respostas e permissões por gaiola, use um broker de homologação isolado do equipamento físico. O simulador em **Diagnóstico** permite testar a interface depois de entrar no painel.
 
-O [guia do sistema web](../../docs/sistema-web.md) descreve o estado da sessão, o que é gravado por cada botão de configuração e como interpretar uma confirmação incompleta. O [manual do usuário](../../docs/manual-usuario.md) orienta a operação do equipamento.
+O [guia do sistema web](../../docs/sistema-web.md) descreve o estado da sessão, o que a configuração grava e como o painel acompanha um acionamento. O [manual do usuário](../../docs/manual-usuario.md) orienta a operação do equipamento.
